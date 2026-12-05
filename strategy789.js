@@ -55,6 +55,7 @@ function updateRuleSummary(){
  if(get('s789RuleRecent'))get('s789RuleRecent').textContent='最近'+(cfg.recentN||0)+'期';if(get('s789RuleSum'))get('s789RuleSum').textContent='和值'+cfg.sumMin+'–'+cfg.sumMax;
  if(get('s789RuleOdd'))get('s789RuleOdd').textContent='单双排除：'+format(cfg.odd,'odd');
  if(get('s789RuleBig'))get('s789RuleBig').textContent='大小排除：'+format(cfg.big,'big');
+ if(get('s789RuleTransition6'))get('s789RuleTransition6').textContent='六位置低频转移：'+(transitionEnabled()?'已启用':'已关闭');
 }
 function saveFilterSettings(){
  try{
@@ -84,13 +85,16 @@ function initNumbers(){
   if(tier)info[i]={n:i,s:s,d:a,pairMask:bits(s),tierMask:tier};
  }
 }
+var T6_PAIRS=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]],T6_KEY='gszw-s789-transition6-enabled-v1';
+function transitionEnabled(){var el=get('s789Transition6Enabled');if(el)return !!el.checked;try{var v=localStorage.getItem(T6_KEY);return v===null?true:v==='1'}catch(_){return true}}
+function transitionBans(prior){if(!prior||prior.length<2)return null;var out=[];T6_PAIRS.forEach(function(pair){var counts=new Uint32Array(100),state=Number(prior[prior.length-1][pair[0]]+prior[prior.length-1][pair[1]]);for(var i=1;i<prior.length;i++)if(Number(prior[i-1][pair[0]]+prior[i-1][pair[1]])===state)counts[Number(prior[i][pair[0]]+prior[i][pair[1]])]++;var low=0;for(var k=1;k<100;k++)if(counts[k]<counts[low])low=k;out.push(String(low).padStart(2,'0'))});return out}
+function matchesTransitionBan(code,bans){return !!bans&&T6_PAIRS.some(function(pair,i){return code[pair[0]]+code[pair[1]]===bans[i]})}
 function baseFor(prior){
  var ten=prior.slice(-10).map(function(s){return s.split('')}),cfg=currentFilterSettings();
- /* Exclude exact four-digit ABCD results from the 750 draws immediately before this draw. */
  var recentN=Number.isInteger(cfg.recentN)?cfg.recentN:750;var recent750=recentN>0?new Set(prior.slice(-recentN)):new Set();
- var base=[];
+ var bans=transitionEnabled()?transitionBans(prior):null,base=[];
  for(var i=0;i<ALL;i++){
-  var e=info[i];if(!e||!filterEntry(e,cfg)||recent750.has(e.s))continue;
+  var e=info[i];if(!e||!filterEntry(e,cfg)||recent750.has(e.s)||matchesTransitionBan(e.s,bans))continue;
   var clash=ten.some(function(a){var matched=0;for(var j=0;j<4;j++){if(a[j]===e.s[j])matched++}return matched>=3});
   if(!clash)base.push(e);
  }
@@ -99,7 +103,7 @@ function baseFor(prior){
 function hasAnySelectedPair(code,pairs){return pairs.some(function(pair){return code.indexOf(pair[0])!==-1&&code.indexOf(pair[1])!==-1})}
 function applyPairs(base,pairs){var out=[[],[],[]];base.forEach(function(e){if(hasAnySelectedPair(e.s,pairs))return;for(var j=0;j<3;j++)if(e.tierMask&(1<<j))out[j].push(e.n)});return out;}
 function baseCurrent(){
- var key=historyRows.length+'|'+historyRows.slice(-10).join(',')+'|'+JSON.stringify(currentFilterSettings());
+ var key=historyRows.length+'|'+historyRows.slice(-10).join(',')+'|'+JSON.stringify(currentFilterSettings())+'|t6:'+Number(transitionEnabled());
  if(key!==nowBaseKey){nowBase=baseFor(historyRows);nowBaseKey=key;}
  return nowBase;
 }
@@ -147,6 +151,7 @@ function missReasons(record,code){
  if((a[1]===a[0]+1&&a[2]===a[1]+1)||(a[2]===a[1]+1&&a[3]===a[2]+1))issues.push('三顺子');
  if((a[1]===a[0]-1&&a[2]===a[1]-1)||(a[2]===a[1]-1&&a[3]===a[2]-1))issues.push('三倒顺');
  if(past.slice(-10).some(function(t){var n=0;for(var i=0;i<4;i++)if(t[i]===code[i])n++;return n>=3}))issues.push('最近10期三位同位');
+ if(record.transition6Enabled&&matchesTransitionBan(code,record.transition6Bans||transitionBans(past)))issues.push('六位置对低频转移排除');
  (record.pairs||[record.pairA,record.pairB].filter(Boolean)).forEach(function(pair){if(code.indexOf(pair[0])>=0&&code.indexOf(pair[1])>=0)issues.push('排除对数'+pair)});
  return issues.length?issues.join('；'):'未覆盖（请核对快照）';
 }
@@ -162,7 +167,7 @@ function updateInputs(){
  if(locked){el1.value=locked.pairA;el2.value=locked.pairB;el1.disabled=true;el2.disabled=true;}
  else{el1.disabled=false;el2.disabled=false;el1.value='';el2.value='';}
  get('s789Issue').textContent=currentIssue();
- get('s789HistoryInfo').textContent='排除最近750期 · 当前已载入'+nfmt(historyRows.length)+'期开奖 · 最新前四位'+(historyRows[historyRows.length-1]||'----');
+ get('s789HistoryInfo').textContent='排除最近'+(currentFilterSettings().recentN||0)+'期'+(transitionEnabled()?' · 六位置低频转移已启用':'')+' · 当前已载入'+nfmt(historyRows.length)+'期开奖 · 最新前四位'+(historyRows[historyRows.length-1]||'----');
  get('s789Save').disabled=!!locked;
  if(locked){setStatus('本期对数已在这台设备保存并锁定：'+locked.pairA+'＋'+locked.pairB+'。开奖后将按保存的号码快照核对。','ok');preview()}
  else {setStatus('请选择两组不同对数，计算号码池后再保存本期。未保存的预览不会进入真实记录回测。');resetMetrics()}
@@ -233,7 +238,7 @@ function savePick(){
   if(recordForIndex(historyRows.length))throw Error('本期已保存，不能覆盖原始记录。');
   if(!nowPools)preview();
   if(!nowPools)throw Error('请先计算号码池。');
-  var r={version:2,asOfIndex:historyRows.length,issue:currentIssue(),baseLast:historyRows[historyRows.length-1],pairs:p.slice(),pairA:p[0],pairB:p[1],filters:currentFilterSettings(),counts:nowPools.map(function(x){return x.length}),poolBits:nowPools.map(codeBits),createdAt:new Date().toISOString(),origin:'local',rule:'fixed789-no750-fivepairs-v2',stake:STAKE,prize:PRIZE};
+  var r={version:3,asOfIndex:historyRows.length,issue:currentIssue(),baseLast:historyRows[historyRows.length-1],pairs:p.slice(),pairA:p[0],pairB:p[1],filters:currentFilterSettings(),transition6Enabled:transitionEnabled(),transition6Bans:transitionEnabled()?transitionBans(historyRows):null,counts:nowPools.map(function(x){return x.length}),poolBits:nowPools.map(codeBits),createdAt:new Date().toISOString(),origin:'local',rule:'fixed789-transition6-fivepairs-v3',stake:STAKE,prize:PRIZE};
   var all=saved();all.push(r);store(all);recentRecords=all;
   updateInputs();renderRecords();
   setStatus('已保存本期 '+r.issue+'，对数 '+p.join('＋')+'；每套号码快照已记录在本机。','ok');
@@ -463,6 +468,7 @@ function onHistoryChange(hist,meta){
 function init(){
  if(!get(ROOT))return;
  buildPatternControls();
+ var t6Toggle=get('s789Transition6Enabled');if(t6Toggle){try{var t6Saved=localStorage.getItem(T6_KEY);t6Toggle.checked=t6Saved===null?true:t6Saved==='1'}catch(_){t6Toggle.checked=true}t6Toggle.onchange=function(){try{localStorage.setItem(T6_KEY,this.checked?'1':'0')}catch(_){}nowBaseKey='';if(historyRows.length&&validPairInputsPresent())preview();else resetMetrics();updateInputs();setStatus('六位置对低频转移规则已'+(this.checked?'启用':'关闭')+'，已重新应用到三套排码。','ok')}}
  get('s789SumMin').onchange=saveFilterSettings;get('s789SumMax').onchange=saveFilterSettings;if(get('s789RecentN'))get('s789RecentN').onchange=saveFilterSettings;
  document.querySelectorAll('#s789OddPatterns input,#s789BigPatterns input').forEach(function(x){x.onchange=saveFilterSettings});
  get('s789ResetFilters').onclick=resetFilterSettings;
