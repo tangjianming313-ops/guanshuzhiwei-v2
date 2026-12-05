@@ -1,136 +1,108 @@
 #!/usr/bin/env python3
-"""Incrementally sync official China Sports Lottery P5 results.
+"""Sync P5 results from the public, automatically refreshed 17500.cn mirror.
 
-The checked-in base history is immutable. New draws are stored separately in
- data/draws-auto.json and appended by the browser only after strict validation.
+The upstream mirror publishes the complete five-digit draw history as CSV.
+This script verifies the feed against the V2 baseline before appending anything.
 """
+import csv
+import io
 import json
-import os
 import re
-import sys
 import time
-import urllib.parse
 import urllib.request
-
-# Scheduled by GitHub Actions every 20 minutes; source is the official Sporttery API.
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_FILE = ROOT / "data/history-front4-export-7798.txt"
 AUTO_FILE = ROOT / "data/draws-auto.json"
-API = "https://webapi.sporttery.cn/gateway/lottery/getHistoryPageListV1.qry"
+SOURCE_URL = "https://raw.githubusercontent.com/BrookeMa/pl5-data/main/pl5_5digit.csv"
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
-    "Accept": "application/json, text/plain, */*",
-    "Referer": "https://m.lottery.gov.cn/",
+    "User-Agent": "Mozilla/5.0 (compatible; GuanshuZhiwei-P5-Sync/1.0)",
+    "Accept": "text/csv,text/plain,*/*",
 }
 
-def request_page(page):
-    query = urllib.parse.urlencode({
-        "gameNo": "37", "provinceId": "0", "pageSize": "100",
-        "isVerify": "1", "pageNo": str(page),
-    })
-    req = urllib.request.Request(API + "?" + query, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=25) as response:
+def fetch_source():
+    req = urllib.request.Request(SOURCE_URL, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=30) as response:
         raw = response.read().decode("utf-8-sig")
-    payload = json.loads(raw)
-    if not isinstance(payload, dict):
-        raise RuntimeError("官方接口返回格式不是 JSON 对象")
-    return payload
-
-def walk(obj):
-    if isinstance(obj, dict):
-        yield obj
-        for value in obj.values():
-            yield from walk(value)
-    elif isinstance(obj, list):
-        for value in obj:
-            yield from walk(value)
-
-def parse_rows(payload):
-    found = []
-    for item in walk(payload):
-        issue = item.get("lotteryDrawNum") or item.get("issue") or item.get("drawNo")
-        result = item.get("lotteryDrawResult") or item.get("drawResult") or item.get("result")
-        if issue is None or not isinstance(result, str):
-            continue
-        issue = str(issue).strip()
-        digits = re.findall(r"(?<!\d)\d(?!\d)", result)
-        if len(digits) == 5:
-            number = "".join(digits)
-        else:
-            compact = re.sub(r"\D", "", result)
-            if len(compact) != 5:
-                continue
-            number = compact
-        if not re.fullmatch(r"\d{5,8}", issue):
-            continue
-        date = item.get("lotteryDrawTime") or item.get("drawDate") or item.get("lotteryDrawDate") or ""
-        found.append({"issue": issue, "date": str(date), "number": number})
-    unique = {}
-    for row in found:
-        unique[row["issue"]] = row
-    return sorted(unique.values(), key=lambda x: int(x["issue"]))
+    reader = csv.DictReader(io.StringIO(raw))
+    required = {"period", "date", "winningNumber"}
+    if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+        raise RuntimeError("第三方 CSV 字段不符合约定，拒绝更新")
+    rows = []
+    for row in reader:
+        issue = str(row.get("period", "")).strip()
+        date = str(row.get("date", "")).strip()
+        number = str(row.get("winningNumber", "")).strip()
+        if not re.fullmatch(r"\\d{7}", issue):
+            raise RuntimeError("来源出现无效期号，拒绝更新")
+        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", date):
+            raise RuntimeError("来源出现无效开奖日期，拒绝更新")
+        if not re.fullmatch(r"\\d{5}", number):
+            raise RuntimeError("来源出现无效5位开奖号码，拒绝更新")
+        rows.append({"issue": issue, "date": date, "number": number})
+    if len(rows) < 7000:
+        raise RuntimeError(f"来源记录不足：{len(rows)}，拒绝更新")
+    issues = [r["issue"] for r in rows]
+    if len(set(issues)) != len(issues):
+        raise RuntimeError("来源存在重复期号，拒绝更新")
+    if issues != sorted(issues):
+        raise RuntimeError("来源期号不是严格升序，拒绝更新")
+    return rows
 
 def main():
-    base = [x.strip() for x in BASE_FILE.read_text(encoding="utf-8").splitlines() if re.fullmatch(r"\d{4}", x.strip())]
+    base = [x.strip() for x in BASE_FILE.read_text(encoding="utf-8").splitlines()
+            if re.fullmatch(r"\\d{4}", x.strip())]
     if len(base) != 7798:
         raise RuntimeError(f"基础历史文件条数异常：{len(base)}，预期 7798；拒绝同步")
-    old = {"draws": []}
-    if AUTO_FILE.exists():
-        old = json.loads(AUTO_FILE.read_text(encoding="utf-8"))
+
+    old = json.loads(AUTO_FILE.read_text(encoding="utf-8")) if AUTO_FILE.exists() else {"draws": []}
     old_draws = old.get("draws", [])
     if not isinstance(old_draws, list):
-        raise RuntimeError("draws-auto.json 数据结构异常")
+        raise RuntimeError("自动数据结构异常，拒绝更新")
 
-    # Read the latest pages. The baseline's final 12-number sequence must be
-    # found intact in official data before any new result can be appended.
-    official = []
-    for page in range(1, 6):
-        payload = request_page(page)
-        rows = parse_rows(payload)
-        if not rows and page == 1:
-            raise RuntimeError("官方接口未返回可识别的排列五开奖记录")
-        official.extend(rows)
-        time.sleep(0.35)
-    by_issue = {r["issue"]: r for r in official}
-    official = sorted(by_issue.values(), key=lambda x: int(x["issue"]))
-    prior_numbers = [str(r.get("number", ""))[:4] for r in old_draws if isinstance(r, dict)]
-    anchor = (base + prior_numbers)[-12:]
+    source = fetch_source()
+    source_front4 = [r["number"][:4] for r in source]
+    anchor = (base + [str(r.get("number", ""))[:4] for r in old_draws])[-12:]
     anchor_start = None
-    values = [r["number"][:4] for r in official]
-    for i in range(0, len(values) - len(anchor) + 1):
-        if values[i:i+len(anchor)] == anchor:
+    for i in range(len(source_front4) - len(anchor) + 1):
+        if source_front4[i:i + len(anchor)] == anchor:
             anchor_start = i
     if anchor_start is None:
-        raise RuntimeError("官方最近开奖记录中找不到基础历史末尾连续12条锚点；为避免错接数据，本次不更新")
+        raise RuntimeError("第三方数据无法与网站现有历史连续12期对齐，拒绝更新")
 
-    known = {str(r.get("issue")): r for r in old_draws if isinstance(r, dict) and r.get("issue")}
-    for row in official[anchor_start + len(anchor):]:
-        known[row["issue"]] = row
+    new_rows = source[anchor_start + len(anchor):]
+    old_by_issue = {str(r["issue"]): r for r in old_draws if isinstance(r, dict) and r.get("issue")}
+    for row in new_rows:
+        old_by_issue[row["issue"]] = row
+    merged = sorted(old_by_issue.values(), key=lambda r: int(str(r["issue"])))
 
-    merged = sorted(known.values(), key=lambda x: int(str(x["issue"])))
-    # Strict duplicate and format checks; only newly issued records after anchor.
     seen = set()
+    previous = 0
     for row in merged:
         issue, number = str(row.get("issue", "")), str(row.get("number", ""))
-        if issue in seen or not re.fullmatch(r"\d{5,8}", issue) or not re.fullmatch(r"\d{5}", number):
-            raise RuntimeError("增量记录存在重复期号或号码格式错误；拒绝写入")
+        if not re.fullmatch(r"\\d{7}", issue) or not re.fullmatch(r"\\d{5}", number):
+            raise RuntimeError("增量记录格式异常，拒绝写入")
+        if issue in seen or int(issue) <= previous:
+            raise RuntimeError("增量记录期号重复或倒序，拒绝写入")
         seen.add(issue)
-    latest = official[-1] if official else (merged[-1] if merged else None)
+        previous = int(issue)
+
+    latest = source[-1]
     output = {
-        "source": "中国体育彩票官方网站",
-        "gameNo": "37",
-        "updatedAt": (old.get("updatedAt") if old_draws == merged and old.get("updatedAt") else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
-        "latestIssue": latest["issue"] if latest else "",
-        "latestDate": latest.get("date", "") if latest else "",
-        "latestNumber": latest["number"] if latest else "",
+        "source": "17500.cn 排列五历史数据镜像（GitHub 自动同步）",
+        "sourceUrl": SOURCE_URL,
+        "game": "排列五",
+        "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "latestIssue": latest["issue"],
+        "latestDate": latest["date"],
+        "latestNumber": latest["number"],
         "baseAnchor": base[-12:],
         "draws": merged,
     }
-    AUTO_FILE.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"同步完成：增量期数 {len(merged)}；最新 {output['latestIssue']} {output['latestNumber']}")
-    print(f"数据文件：{AUTO_FILE}")
+    AUTO_FILE.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    print(f"同步成功：新增/累计增量 {len(merged)} 条；最新 {latest['issue']} {latest['date']} {latest['number']}")
+    print(f"数据来源：{SOURCE_URL}")
 
 if __name__ == "__main__":
     main()
