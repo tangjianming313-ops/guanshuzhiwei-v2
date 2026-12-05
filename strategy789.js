@@ -136,7 +136,7 @@ function issueOrIndex(index){var r=recordForIndex(index);return r&&r.issue?r.iss
 function actualHits(record,code){var n=Number(code);return record.poolBits.map(function(b){return hasCode(b,n)?1:0})}
 function missReasons(record,code){
  var a=code.split('').map(Number),issues=[],past=historyRows.slice(0,record.asOfIndex),sum=a.reduce(function(x,y){return x+y},0);
- var active=(record.selectedSetIndices||(record.poolBits&&record.poolBits.length===3?[0,1,2]:SETS.map(function(_,i){return i})));var uncovered=active.map(function(i){return SETS[i]}).filter(function(set){return !a.every(function(v,i){return set.digits[i]&&set.digits[i].indexOf(String(v))>=0})}).map(function(set){return set.id+'码位置缺码'});
+ var active=(record.selectedSetIndices||(record.poolBits&&record.poolBits.length===3?[0,1,2]:SETS.map(function(_,i){return i})));var uncovered=active.map(function(i,j){return record.setDigits&&record.setDigits[j]?{name:'第'+(i+1)+'套',digits:record.setDigits[j]}:SETS[i]}).filter(function(set){return !a.every(function(v,i){return set.digits[i]&&set.digits[i].indexOf(String(v))>=0})}).map(function(set){return (set.name||'号码套')+'位置缺码'});
  if(uncovered.length===active.length)issues.push('当前参与套数的位置均未覆盖');
  else if(uncovered.length)issues.push(uncovered.join('、'));
  /* 当前版本不排最近750期号码。 */
@@ -225,13 +225,13 @@ function refreshBatches(){
   btn.textContent='第'+(i+1)+'段 · '+nfmt(count)+'注';
  }
  if(!nowPools){
-  info.textContent='请先填写1至5组对数，点击“计算本期号码”。';
+  info.textContent='请先填写对数并点击“计算本期号码”。';
   area.value='';copy.disabled=true;return;
  }
  var seg=batchSlice(batchIndex);
  area.value=seg.items.map(pad).join(' ');
  copy.disabled=seg.items.length===0;
- info.textContent='第'+(batchIndex+1)+'/7段 · '+nfmt(seg.items.length)+'注 · 全部编号'+(seg.total?seg.from+1:0)+'—'+seg.to+' / '+nfmt(seg.total)+'注 · 保留各套重复号码';
+ info.textContent='第'+(batchIndex+1)+'/7段 · '+nfmt(seg.items.length)+'组 · 全部编号'+(seg.total?seg.from+1:0)+'—'+seg.to+' / '+nfmt(seg.total)+'注 · 保留各套重复号码';
 }
 function savePick(){
  try{
@@ -254,7 +254,7 @@ function buildTicketText(){
 function buildSingleSetText(index){
  if(!nowPools)throw Error('请先计算号码池。');
  if(index<0||index>9||!nowPools[index])throw Error('找不到对应的号码套。');
- var pair=validPairs(),pool=nowPools[index],lines=['观数知微 · '+SETS[index].name+' 独立号码文件','待开奖：'+currentIssue(),'开奖前历史尾号：'+historyRows[historyRows.length-1],'本期对数：排'+pair.join('、'),'本套注数：'+pool.length,'规则：沿用网站当前7+8+9方案，不改变排码条件',''];
+ var pair=validPairs(),pool=nowPools[index],lines=['观数知微 · '+SETS[index].name+' 独立号码文件','待开奖：'+currentIssue(),'开奖前历史尾号：'+historyRows[historyRows.length-1],'本期对数：排'+pair.join('、'),'本套注数：'+pool.length,'规则：沿用网站当前共享筛选规则，不改变排码条件',''];
  lines.push(pool.map(pad).join(' '));
  return lines.join('\n');
 }
@@ -361,7 +361,7 @@ async function backtestSafeRandom(n){
    missStreak++;hitStreak=0;
    if(missStreak>maxMiss){maxMiss=missStreak;maxMissEnd=i;maxMissStart=i-missStreak+1}
   }
-  records.push({index:i,actual:actual,pairA:chosen.a,pairB:chosen.b,tiers:tiers,hits:hits,groups:nGroups,cost:cost,profit:profit,miss:hits?null:missReasons({asOfIndex:i,pairA:chosen.a,pairB:chosen.b},actual)});
+  records.push({index:i,actual:actual,pairA:chosen.a,pairB:chosen.b,tiers:tiers,hits:hits,groups:nGroups,cost:cost,profit:profit,miss:hits?null:missReasons({asOfIndex:i,pairA:chosen.a,pairB:chosen.b,selectedSetIndices:selectedSetIndices.slice()},actual)});
   if((i-start)%5===0){
    get('s789BackStatus').textContent='事后安全随机回测 '+(i-start+1)+'/'+(end-start)+'期…';
    await new Promise(function(resolve){setTimeout(resolve,0)});
@@ -440,8 +440,8 @@ async function runBacktest(){
  finally{busy=false;get('s789RunBack').disabled=false}
 }
 function exportRecords(){
- var rows=saved(),payload={app:'观数知微',strategy:'7+8+9-750',exportedAt:new Date().toISOString(),records:rows};
- makeDownload('观数知微_7加8加9_历史对数存档.json',JSON.stringify(payload,null,2),'application/json;charset=utf-8');
+ var rows=saved(),payload={app:'观数知微',strategy:'custom-10-sets-shared-filter',exportedAt:new Date().toISOString(),records:rows};
+ makeDownload('观数知微_10套自主排码_历史对数存档.json',JSON.stringify(payload,null,2),'application/json;charset=utf-8');
  setStatus('已导出'+rows.length+'条本机记录，可在其他手机导入，但导入记录无法独立证明提交时间。','ok');
 }
 function importRecords(file){
@@ -452,7 +452,7 @@ function importRecords(file){
    var items=saved(),num=0;
    incoming.forEach(function(r){
     if(!r||!Number.isInteger(r.asOfIndex)||!Array.isArray(r.poolBits)||(r.poolBits.length!==3&&r.poolBits.length!==10)||r.poolBits.some(function(t){return typeof t!=='string'||t.length>6000})||!Array.isArray(r.counts)||(r.counts.length!==3&&r.counts.length!==10)||!((Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length>=1&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length<=5&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).every(function(p){return /^\d\d$/.test(p)&&p[0]!==p[1]}))||items.some(function(t){return t.asOfIndex===r.asOfIndex}))return;
-    items.push({version:1,asOfIndex:r.asOfIndex,issue:String(r.issue||'历史第'+(r.asOfIndex+1)+'条'),baseLast:String(r.baseLast||''),pairs:(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)),pairA:r.pairA||r.pairs[0],pairB:r.pairB||r.pairs[1]||r.pairs[0],filters:r.filters&&Number.isInteger(r.filters.sumMin)&&Number.isInteger(r.filters.sumMax)?r.filters:null,counts:r.counts,poolBits:r.poolBits,createdAt:r.createdAt,origin:'imported',rule:r.rule||'fixed789-no750-fivepairs-v2',stake:STAKE,prize:PRIZE});num++;
+    items.push({version:1,asOfIndex:r.asOfIndex,issue:String(r.issue||'历史第'+(r.asOfIndex+1)+'条'),baseLast:String(r.baseLast||''),pairs:(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)),pairA:r.pairA||r.pairs[0],pairB:r.pairB||r.pairs[1]||r.pairs[0],filters:r.filters&&Number.isInteger(r.filters.sumMin)&&Number.isInteger(r.filters.sumMax)?r.filters:null,counts:r.counts,poolBits:r.poolBits,createdAt:r.createdAt,origin:'imported',selectedSetIndices:Array.isArray(r.selectedSetIndices)?r.selectedSetIndices.slice():[0,1,2],setDigits:Array.isArray(r.setDigits)?r.setDigits:[],rule:r.rule||'custom10-shared-filter',stake:STAKE,prize:PRIZE});num++;
    });
    store(items);recentRecords=items;updateInputs();renderRecords();setStatus('成功导入'+num+'条记录。外部导入的历史期次仅用于核对，不列为本机原始记录。','ok');
   }catch(e){setStatus('导入失败：'+e.message,'error')}
@@ -520,7 +520,7 @@ function init(){
 /* v14: five pairs, each built from two independent digit selectors. */
 function validPairs(){var pairs=[],seen=new Set();for(var i=0;i<5;i++){var a=get('s789Digit'+(i*2)).value,b=get('s789Digit'+(i*2+1)).value;if(a===''&&b==='')continue;if(a===''||b==='')throw Error('第'+(i+1)+'组请把两个数字都选好，或两个都留空。');if(a===b)throw Error('第'+(i+1)+'组不能选择相同数字。');var p=a+b,key=p.split('').sort().join('');if(seen.has(key))throw Error('第'+(i+1)+'组对数重复。');seen.add(key);pairs.push(p)}if(!pairs.length)throw Error('请至少填写一组对数。');return pairs}
 function validPairInputsPresent(){return Array.from({length:5},function(_,i){return get('s789Digit'+(i*2))}).some(function(el){return el&&el.value!==''})}
-function updateInputs(){var locked=recordForIndex(historyRows.length),fields=Array.from({length:10},function(_,i){return get('s789Digit'+i)}),pairs=locked?(locked.pairs||[locked.pairA,locked.pairB].filter(Boolean)):[];fields.forEach(function(el,i){if(el){var pair=pairs[Math.floor(i/2)]||'';el.value=pair?pair[i%2]:'';el.disabled=!!locked}});get('s789Issue').textContent=currentIssue();get('s789HistoryInfo').textContent='10套自主输入 · 排除最近'+(currentFilterSettings().recentN||0)+'期'+(transitionEnabled()?' · 六位置低频转移已启用':'')+' · 当前已载入'+nfmt(historyRows.length)+'期开奖 · 最新前四位'+(historyRows[historyRows.length-1]||'----');get('s789Save').disabled=!!locked;if(locked){setStatus('本期已锁定对数：'+pairs.map(function(p){return p[0]+'-'+p[1]}).join('、')+'。开奖后按保存的号码快照核对。','ok');preview()}else{setStatus('最多填写5组对数；已填写的每一组都会参与排除。计算后可保存本期。');resetMetrics()}}
+function updateInputs(){var locked=recordForIndex(historyRows.length),fields=Array.from({length:10},function(_,i){return get('s789Digit'+i)}),pairs=locked?(locked.pairs||[locked.pairA,locked.pairB].filter(Boolean)):[];fields.forEach(function(el,i){if(el){var pair=pairs[Math.floor(i/2)]||'';el.value=pair?pair[i%2]:'';el.disabled=!!locked}});if(locked&&Array.isArray(locked.selectedSetIndices))selectedSetIndices=locked.selectedSetIndices.slice();get('s789Issue').textContent=currentIssue();get('s789HistoryInfo').textContent='10套自主输入 · 排除最近'+(currentFilterSettings().recentN||0)+'期'+(transitionEnabled()?' · 六位置低频转移已启用':'')+' · 当前已载入'+nfmt(historyRows.length)+'期开奖 · 最新前四位'+(historyRows[historyRows.length-1]||'----');get('s789Save').disabled=!!locked;if(locked){setStatus('本期已锁定对数：'+pairs.map(function(p){return p[0]+'-'+p[1]}).join('、')+'。开奖后按保存的号码快照核对。','ok');preview()}else{setStatus('最多填写5组对数；已填写的每一组都会参与排除。计算后可保存本期。');resetMetrics()}}
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
