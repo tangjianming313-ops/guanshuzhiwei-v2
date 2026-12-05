@@ -122,6 +122,7 @@ def main():
         "latestIssue": latest["issue"] if latest else "",
         "latestDate": latest.get("date", "") if latest else "",
         "latestNumber": latest["number"] if latest else "",
+        "baseAnchor": base[-12:],
         "draws": merged,
     }
     AUTO_FILE.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
