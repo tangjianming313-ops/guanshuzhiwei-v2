@@ -1,7 +1,6 @@
 (function(){
 'use strict';
 // The page checks the published official-results file every five minutes.
-// The sync worker runs on push and every 20 minutes.
 const $=id=>document.getElementById(id);
 let historyRows=[],baseRows=[],meta={draws:[]},loadedIssues=new Set(),lastIssueNumber=0;
 function showPage(id){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x.dataset.page===id));window.scrollTo({top:0,behavior:'smooth'});}
