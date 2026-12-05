@@ -1,5 +1,12 @@
-name: Sync official P5 results
+name: Sync P5 results
 on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/sync_p5_draws.py"
+      - ".github/workflows/sync-p5-draws.yml"
+  schedule:
+    - cron: "0,30 13-16 * * *"
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,7 +23,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Fetch and validate official P5 results
+      - name: Fetch and validate P5 results
         run: python scripts/sync_p5_draws.py
       - name: Commit updated draw data
         run: |
@@ -27,5 +34,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/draws-auto.json
-          git commit -m "Sync official P5 draw results"
+          git commit -m "Sync P5 draw results"
           git push
