@@ -10,24 +10,24 @@ h2{font-size:18px;color:#173e5c;margin:0 0 10px}.muted{color:#71889c;font-size:1
 #backtest .s789-panel{margin-top:0}.s789-hero{margin-bottom:16px!important}.s789-filter-config{scroll-margin-top:100px}
 @media(max-width:700px){.head{padding:12px 15px}.brand{font-size:18px}main{padding:12px 12px 45px}.tabs{position:sticky;top:61px;z-index:10;background:#f3f8fc;padding:8px 0}.tabs button{padding:10px 12px;font-size:12px}.card{padding:15px;border-radius:15px}.hero{padding:18px}.hero h1{font-size:23px}.stats{gap:8px}.stat{padding:11px}.stat strong{font-size:20px}.history-list{grid-template-columns:repeat(4,1fr)}}
 </style>
-<link rel="stylesheet" href="./strategy789.css">
+<link rel="stylesheet" href="./strategy789.css?v=ten-sets-20261206-1">
 </head><body>
 <header><div class="head"><div><div class="brand">观数知微</div><div class="tagline">看透本质 · 下注才有底气</div></div><span class="version">独立新站 V2</span></div></header>
 <main>
 <nav class="tabs" aria-label="主导航">
-<button class="active" data-page="overview">数据总览</button><button data-page="strategy789">三套排码</button><button data-page="transition6">低频转移规则</button><button data-page="backtest">历史回测</button><button data-page="rules">规则中心</button><button data-page="history">完整历史</button>
+<button class="active" data-page="overview">数据总览</button><button data-page="strategy789">10套排码</button><button data-page="transition6">低频转移规则</button><button data-page="backtest">历史回测</button><button data-page="rules">规则中心</button><button data-page="history">完整历史</button>
 </nav>
 <section id="overview" class="page active">
-<div class="card hero"><div class="eyebrow">INSIGHTDIGITS · DATA RESEARCH</div><h1>观数知微，先看数据再做判断。</h1><p>排列五前四位独立分析平台。保留原三套7／8／9码规则，提供参数调整、逐期回测与历史数据管理。新站与旧站分离运行。</p><div class="stats"><div class="stat"><small>当前载入记录</small><strong id="overviewCount">读取中</strong></div><div class="stat"><small>最近一期前四位</small><strong id="overviewLatest">----</strong></div><div class="stat"><small>开奖同步状态</small><strong id="overviewSync">等待同步</strong></div></div><button class="action" data-jump="strategy789">进入三套排码</button><button class="btn" style="margin-left:8px" data-jump="transition6">查看六位置对低频转移规则</button></div>
+<div class="card hero"><div class="eyebrow">INSIGHTDIGITS · DATA RESEARCH</div><h1>观数知微，先看数据再做判断。</h1><p>排列五前四位独立分析平台。保留原三套7／8／9码规则，提供参数调整、逐期回测与历史数据管理。新站与旧站分离运行。</p><div class="stats"><div class="stat"><small>当前载入记录</small><strong id="overviewCount">读取中</strong></div><div class="stat"><small>最近一期前四位</small><strong id="overviewLatest">----</strong></div><div class="stat"><small>开奖同步状态</small><strong id="overviewSync">等待同步</strong></div></div><button class="action" data-jump="strategy789">进入10套排码</button><button class="btn" style="margin-left:8px" data-jump="transition6">查看六位置对低频转移规则</button></div>
 <div class="card"><h2>新站数据说明</h2><p class="muted">数据来源为旧网站仓库中的基础历史与自动更新记录，按旧到新排列，保留前导零和源记录重复。当前导出文件共7798条；这只是仓库拼接数量，尚未证明等于手机端显示的7796期。</p><div class="notice">旧网站不会被修改。规则调整保存在当前设备浏览器；清除浏览器数据可能导致本机保存的方案与对数记录丢失，请定期导出备份。</div></div>
 </section>
 <section id="strategy789" class="s789" aria-label="7码8码9码专用排码">
 <div class="s789-wrap">
- <div class="s789-hero"><div class="s789-eyebrow"><span class="s789-dot"></span> INSIGHTDIGITS · STRATEGY LAB</div><h1>三套协同，逐期有据可查</h1><p>固定7码／8码／9码 · 排除最近750期号码 · 开奖前多组对数存档 · 开奖后核对与回测。独立运行，不影响旧版主排码。</p><div class="s789-hero-meta"><span>三套各1倍</span><span>不去重计奖</span><span>每期对数手动提供</span><span>逐期可追溯</span></div></div>
+ <div class="s789-hero"><div class="s789-eyebrow"><span class="s789-dot"></span> INSIGHTDIGITS · STRATEGY LAB</div><h1>三套协同，逐期有据可查</h1><p>10套自主输入 · 统一规则筛选 · 排除最近设定期数号码 · 开奖前多组对数存档 · 开奖后核对与回测。独立运行，不影响旧版主排码。</p><div class="s789-hero-meta"><span>三套各1倍</span><span>不去重计奖</span><span>每期对数手动提供</span><span>逐期可追溯</span></div></div>
  <div class="s789-grid"><div>
- <div class="s789-panel"><div class="s789-panelhead"><div><h2>三套固定选号</h2><p>万、千、百、十 · 过滤后注数随开奖历史和本期对数更新</p></div><span class="s789-pill">7 / 8 / 9</span></div>
+ <div class="s789-panel"><div class="s789-panelhead"><div><h2>10套自主选号</h2><p>万、千、百、十 · 过滤后注数随开奖历史和本期对数更新</p></div><span class="s789-pill">10套自定义</span></div>
  <div class="s789-filter-config">
-  <div class="s789-filter-title"><strong>共享筛选参数</strong><span>修改后重新计算三套号码</span></div>
+  <div class="s789-filter-title"><strong>共享筛选参数</strong><span>修改后重新计算10套号码</span></div>
   <div class="s789-sum-controls"><label>最近排除期数<input id="s789RecentN" type="number" min="0" max="10000" value="750"></label>
    <label>和值最小值<input id="s789SumMin" type="number" min="0" max="36" value="8"></label>
    <span>至</span>
@@ -39,12 +39,14 @@ h2{font-size:18px;color:#173e5c;margin:0 0 10px}.muted{color:#71889c;font-size:1
   <label class="s789-transition-toggle" style="display:flex;align-items:flex-start;gap:10px;padding:12px;margin:12px 0;border:1px solid #b9d9eb;border-radius:12px;background:#eef8fd;color:#174d70"><input id="s789Transition6Enabled" type="checkbox" checked style="width:19px;height:19px;flex:0 0 auto;margin-top:2px"><span><strong>启用六位置对低频转移排除</strong><small style="display:block;margin-top:4px;color:#58758a;line-height:1.6">根据最新一期的万千、万百、万十、千百、千十、百十六组位置对，分别排除历史转移次数最低的下一期组合；任一位置对命中即排除。开关仅保存在当前手机。</small></span></label>
   <button type="button" class="s789-btn" id="s789ResetFilters">恢复默认参数</button>
  </div>
- <div class="s789-sets">
- <div class="s789-set"><div class="s789-settop">第一套 <strong>7码</strong></div><div class="s789-set-count" id="s789Count0">—</div><small>剩余注数</small><div class="s789-set-numbers"><span>万 0124589</span><span>千 0156789</span><span>百 0134569</span><span>十 0245678</span></div></div>
- <div class="s789-set"><div class="s789-settop">第二套 <strong>8码</strong></div><div class="s789-set-count" id="s789Count1">—</div><small>剩余注数</small><div class="s789-set-numbers"><span>万 01245678</span><span>千 01356789</span><span>百 01234569</span><span>十 02345678</span></div></div>
- <div class="s789-set"><div class="s789-settop">第三套 <strong>9码</strong></div><div class="s789-set-count" id="s789Count2">—</div><small>剩余注数</small><div class="s789-set-numbers"><span>万 012345689</span><span>千 012456789</span><span>百 012346789</span><span>十 012456789</span></div></div></div>
+ <div class="s789-panel s789-custom-sets">
+  <div class="s789-panelhead"><div><h2>10套自主输入号码</h2><p>每套分别设置万、千、百、十位；每个位置可输入0–9中的任意多个数字，不限定7/8/9码。</p></div><span class="s789-pill">10套自定义</span></div>
+  <div id="s789SetInputs" class="s789-custom-grid"></div>
+  <div class="s789-random-pick"><label>随机抽取套数<input id="s789RandomSetCount" type="number" min="1" max="10" value="3" inputmode="numeric"></label><button type="button" class="s789-btn primary" id="s789RandomSets">随机抽取</button><button type="button" class="s789-btn" id="s789SelectAllSets">选择全部10套</button><span id="s789RandomSetResult" class="s789-helper" aria-live="polite">当前默认选择全部10套。</span></div>
+  <div id="s789SetsResult" class="s789-sets s789-sets-ten"></div>
+ </div>
  <div class="s789-totalbar"><div><small>不去重总注数</small><strong id="s789Total">—</strong></div><div><small>合并去重</small><strong id="s789Unique">—</strong></div><div><small>投入 · ¥0.10/注</small><strong id="s789Cost">—</strong></div></div>
- <div class="s789-actions"><button type="button" class="s789-btn" id="s789Copy" disabled>复制三套全部号码</button><button type="button" class="s789-btn" id="s789Download" disabled>下载三套合并TXT</button></div><div class="s789-actions s789-export-separate" aria-label="分别下载三套号码"><button type="button" class="s789-btn" id="s789Download0" disabled>下载第一套7码 TXT</button><button type="button" class="s789-btn" id="s789Download1" disabled>下载第二套8码 TXT</button><button type="button" class="s789-btn" id="s789Download2" disabled>下载第三套9码 TXT</button></div>
+ <div class="s789-actions"><button type="button" class="s789-btn" id="s789Copy" disabled>复制当前选中号码</button><button type="button" class="s789-btn" id="s789Download" disabled>下载当前选中号码TXT</button></div><div class="s789-actions s789-export-separate" aria-label="分别下载三套号码"><button type="button" class="s789-btn" id="s789Download0" disabled>下载第一套7码 TXT</button><button type="button" class="s789-btn" id="s789Download1" disabled>下载第二套8码 TXT</button><button type="button" class="s789-btn" id="s789Download2" disabled>下载第三套9码 TXT</button></div>
  <div class="s789-divider"></div><div class="s789-panelhead"><div><h2>号码分成7段复制</h2><p>计算完成后自动平均分成7段；按7码→8码→9码顺序排列，保留跨套重复号码，不遗漏、不去重</p></div><span class="s789-pill">7段 · 一键复制</span></div>
  <div class="s789-batch-grid" id="s789BatchButtons" role="group" aria-label="选择复制第几段号码"><button type="button" class="s789-batch-btn" id="s789Batch0" disabled>第1段</button><button type="button" class="s789-batch-btn" id="s789Batch1" disabled>第2段</button><button type="button" class="s789-batch-btn" id="s789Batch2" disabled>第3段</button><button type="button" class="s789-batch-btn" id="s789Batch3" disabled>第4段</button><button type="button" class="s789-batch-btn" id="s789Batch4" disabled>第5段</button><button type="button" class="s789-batch-btn" id="s789Batch5" disabled>第6段</button><button type="button" class="s789-batch-btn" id="s789Batch6" disabled>第7段</button></div>
  <p class="s789-helper" id="s789BatchInfo" aria-live="polite">请选择两组对数并计算号码</p>
