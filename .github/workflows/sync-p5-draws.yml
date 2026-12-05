@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sync:
+    if: "!contains(github.event.head_commit.message, 'Sync official P5 draw results') || github.event_name != 'push'"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
