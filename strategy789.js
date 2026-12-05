@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 var ROOT='strategy789',KEY='gszw-strategy789-picks-v1',SET_KEY='gszw-strategy789-custom-sets-v1';
-var SETS=Array.from({length:10},function(_,i){return {id:String(i+1),name:'第'+(i+1)+'套',digits:i===0?['0124589','0156789','0134569','0245678']:i===1?['01245678','01356789','01234569','02345678']:i===2?['012345689','012456789','012346789','012456789']:['','','','']};});
+var SETS=Array.from({length:10},function(_,i){return {id:String(i+1),name:'第'+(i+1)+'套',digits:['','','','']};});
 var selectedSetIndices=SETS.map(function(_,i){return i;});
 function loadCustomSets(){try{var x=JSON.parse(localStorage.getItem(SET_KEY)||'null');if(Array.isArray(x)&&x.length===10)x.forEach(function(v,i){if(v&&Array.isArray(v.digits)&&v.digits.length===4)SETS[i].digits=v.digits.map(function(s){return String(s||'').replace(/[^0-9]/g,'').split('').filter(function(c,j,a){return a.indexOf(c)===j}).join('')})})}catch(_){ }selectedSetIndices=SETS.map(function(s,i){return s.digits.every(function(v){return v.length>0})?i:-1}).filter(function(i){return i>=0})}
 function refreshSetMasks(){for(var n=0;n<ALL;n++){var e=info[n];if(!e)continue;var mask=0;SETS.forEach(function(set,j){if(set.digits.every(function(ds,p){return ds.length>0&&ds.indexOf(e.s[p])>=0}))mask|=1<<j});e.tierMask=mask;}}
