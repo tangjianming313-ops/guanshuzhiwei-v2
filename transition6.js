@@ -53,7 +53,7 @@ function analyze(data){
 function render(){
  try{
   if(!rows.length)return;
-  if(rows.some(x=>!/^\\d{4}$/.test(x)))throw Error('历史数据存在非四位号码，已停止计算。');
+  if(rows.some(x=>!/^\d{4}$/.test(x)))throw Error('历史数据存在非四位号码，已停止计算。');
   analyze(rows);
  }catch(e){$('t6Status').textContent=e.message;}
 }
