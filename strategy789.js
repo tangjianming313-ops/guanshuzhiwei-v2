@@ -183,7 +183,7 @@ function resetMetrics(){
 function updateBudget(){
  var el=get('s789Budget'),v=el?Number(el.value):0,exposure=get('s789BudgetShare'),note=get('s789BudgetNote');if(!exposure||!note)return;
  if(!nowPools){exposure.textContent='待计算';note.textContent='先选择两组对数，生成本期注数后核算投入占比。';return}
- var cost=nowPools.reduce(function(n,p){return n+p.length},0)*STAKE;
+ var cost=selectedSetIndices.reduce(function(n,i){return n+(nowPools[i]||[]).length},0)*STAKE;
  if(!(v>0)){exposure.textContent='请填写预算';note.textContent='金额必须大于0；这是支出提醒，不会自动购买或下注。';return}
  var pct=cost/v*100;exposure.textContent=pct.toFixed(1)+'%';exposure.className=pct>10?'negative':'';
  note.textContent='本期模拟投入'+strmoney(cost)+'，占预算'+pct.toFixed(1)+'%。'+(pct>10?'单期占比偏高；请控制资金风险，不要为了追回损失追加投入。':'仅供评估资金占用；本功能不会实际下单。');
@@ -198,11 +198,11 @@ function preview(){
   if(!historyRows.length)throw Error('历史数据尚未加载。');
   var pairs=validPairs();nowPools=applyPairs(baseCurrent(),pairs);
   var total=0,union=new Set();
-  nowPools.forEach(function(p,j){var result=get('s789SetResult'+j);if(result)result.textContent=nfmt(p.length)+'组符合规则';total+=p.length;p.forEach(function(x){union.add(x)})});
+  nowPools.forEach(function(p,j){var result=get('s789SetResult'+j);if(result)result.textContent=nfmt(p.length)+'组符合规则';if(selectedSetIndices.indexOf(j)>=0){total+=p.length;p.forEach(function(x){union.add(x)})}});
   metric('s789Total',nfmt(total)+' 注');metric('s789Unique',nfmt(union.size)+' 组');metric('s789Cost',strmoney(total*STAKE));updateBudget();batchIndex=0;refreshBatches();
   get('s789Download').disabled=false;get('s789Copy').disabled=false;
   var r=recordForIndex(historyRows.length);
-  setStatus((r?'已保存并锁定本期方案。':'预览已完成，尚未保存。')+' 对数 '+pairs.join('＋')+'；10套不去重 '+nfmt(total)+' 注。',r?'ok':'');
+  setStatus((r?'已保存并锁定本期方案。':'预览已完成，尚未保存。')+' 当前选中'+selectedSetIndices.length+'套，不去重 '+nfmt(total)+' 注。',r?'ok':'');
  }catch(e){resetMetrics();setStatus(e.message,'error')}
 }
 /* 七段复制：先完整列出7码，再8码、9码；只分段，不跨套去重。 */
@@ -231,7 +231,7 @@ function refreshBatches(){
  var seg=batchSlice(batchIndex);
  area.value=seg.items.map(pad).join(' ');
  copy.disabled=seg.items.length===0;
- info.textContent='第'+(batchIndex+1)+'/7段 · '+nfmt(seg.items.length)+'注 · 全部编号'+(seg.total?seg.from+1:0)+'—'+seg.to+' / '+nfmt(seg.total)+'注 · 保留三套重复号码';
+ info.textContent='第'+(batchIndex+1)+'/7段 · '+nfmt(seg.items.length)+'注 · 全部编号'+(seg.total?seg.from+1:0)+'—'+seg.to+' / '+nfmt(seg.total)+'注 · 保留各套重复号码';
 }
 function savePick(){
  try{
@@ -287,10 +287,10 @@ function backtestRecorded(n){
  ],'记录范围内最长连续命中 '+maxHit+'期；命中0至10套分别 '+distribution.join(' / ')+' 期。未存档期不计入连中连错，连续期中间有空档会重置。'+(rows.length<n?' 未记录的'+(n-rows.length)+'期不能冒充真实回测。':''),
  data.slice(-40).reverse().map(function(x){return [escapeHTML(x.record.issue),escapeHTML(x.verify.actual),x.verify.tiers.join('/'),x.verify.hits+'注',money(x.verify.prize-x.verify.cost),x.verify.hits?'—':escapeHTML(missReasons(x.record,x.verify.actual))]}),['期号','开奖','10套','共中','净收益','未中原因']);
 }
-function sumCountsForPairs(base,pairs){var sizes=Array(10).fill(0);base.forEach(function(e){if(hasAnySelectedPair(e.s,pairs))return;for(var j=0;j<10;j++)if(e.tierMask&(1<<j))sizes[j]++});return sizes;}
+function sumCountsForPairs(base,pairs){var sizes=Array(10).fill(0);base.forEach(function(e){if(hasAnySelectedPair(e.s,pairs))return;selectedSetIndices.forEach(function(j){if(e.tierMask&(1<<j))sizes[j]++})});return sizes;}
 function sumCountsForBase(base,selectedMask){
  var sizes=Array(10).fill(0);
- base.forEach(function(e){if(e.pairMask&selectedMask)return;for(var j=0;j<10;j++){if(e.tierMask&(1<<j))sizes[j]++}});
+ base.forEach(function(e){if(e.pairMask&selectedMask)return;selectedSetIndices.forEach(function(j){if(e.tierMask&(1<<j))sizes[j]++})});
  return sizes;
 }
 function comboMasks(){
@@ -301,7 +301,7 @@ async function backtestSimulation(n){
  var pairs=validPairs(),totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0;
  for(var i=start;i<end;i++){
   var b=baseFor(historyRows.slice(0,i)),code=historyRows[i],e=info[Number(code)],sizes=sumCountsForPairs(b,pairs),cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
-  var eligible=!!e&&b.some(function(x){return x.n===Number(code)})&&!hasAnySelectedPair(code,pairs),wins=eligible?Array.from({length:10},function(_,j){return (e.tierMask&(1<<j))?1:0}).reduce(function(a,b){return a+b},0):0;
+  var eligible=!!e&&b.some(function(x){return x.n===Number(code)})&&!hasAnySelectedPair(code,pairs),wins=eligible?selectedSetIndices.reduce(function(a,j){return a+((e.tierMask&(1<<j))?1:0)},0):0;
   totalCost+=cost;totalHits+=wins;if(wins){hitPeriods++;miss=0}else{miss++;maxMiss=Math.max(maxMiss,miss)}
   for(var t=0;t<10;t++)averageSizes[t]+=sizes[t];
   if(i>=end-30)rows.push([historyIssueAt(i),escapeHTML(code),wins+'注',nfmt(sizes.reduce(function(a,x){return a+x},0)),strmoney(cost)]);
@@ -399,9 +399,9 @@ function renderSafeBreakdown(byCount,bySet,byCombo,totalPeriods){
   return '<tr><td><strong>'+SETS[i].id+'码</strong></td><td>'+x.periods+'期</td><td>'+x.tickets+'注</td><td>'+strmoney(x.prize)+'</td><td>'+strmoney(x.cost)+'</td>'+moneyCell(x.prize-x.cost)+'</tr>';
  });
  var combRows=byCombo.map(function(x,i){
-  var label=i===0?'10套均未中':SETS.filter(function(set,j){return (i&(1<<j))!==0}).map(function(set){return set.name}).join('＋');
+  var label=i===0?'均未中':SETS.filter(function(set,j){return (i&(1<<j))!==0}).map(function(set){return set.name}).join('＋');
   return '<tr><td><strong>'+label+'</strong></td><td>'+x.periods+'期</td><td>'+strmoney(x.prize)+'</td><td>'+strmoney(x.cost)+'</td>'+moneyCell(x.prize-x.cost)+'</tr>';
- });
+ }).filter(function(row,i){return byCombo[i].periods>0});
  var totalPeriodsByCount=byCount.reduce(function(a,x){return a+x.periods},0);
  var costByCount=byCount.reduce(function(a,x){return a+x.cost},0),prizeByCount=byCount.reduce(function(a,x){return a+x.prize},0);
  var costBySet=bySet.reduce(function(a,x){return a+x.cost},0),prizeBySet=bySet.reduce(function(a,x){return a+x.prize},0);
@@ -411,7 +411,7 @@ function renderSafeBreakdown(byCount,bySet,byCombo,totalPeriods){
   root.style.display='block';return;
  }
  root.innerHTML='<div class="s789-divider"></div><h3 class="s789-smallhead">① 命中0至10套：各自盈利多少？</h3>'+
- '<p class="s789-helper">每一期归入对应的命中套数。每期投入按三套全部注数计算，不是只计算中奖那套；0套也是实付成本。</p>'+
+ '<p class="s789-helper">每一期归入对应的命中套数。每期投入按当前参与套数全部注数计算，不是只计算中奖那套；0套也是实付成本。</p>'+
  table(['命中','期数','奖金注数','奖金','当前参与套数投入','净收益','每期平均净收益'],rows)+
  '<h3 class="s789-smallhead s789-subhead">② 10套：各套独立盈亏</h3>'+
  '<p class="s789-helper">按每套自身的累计成本及中奖注数统计；同一个四位号码同时被多个套覆盖时，各套分别计注。</p>'+
@@ -490,7 +490,7 @@ function init(){
  get('s789BatchCopy').onclick=function(){
   if(!nowPools)return;
   var seg=batchSlice(batchIndex);
-  copyText(seg.items.map(pad).join(' ')).then(function(){get('s789BatchInfo').textContent='第'+(batchIndex+1)+'段已复制 · '+nfmt(seg.items.length)+'注（总数'+nfmt(seg.total)+'注，三套不去重）'}).catch(function(){get('s789BatchInfo').textContent='自动复制被限制，可长按下方号码复制';get('s789BatchText').focus();get('s789BatchText').select()});
+  copyText(seg.items.map(pad).join(' ')).then(function(){get('s789BatchInfo').textContent='第'+(batchIndex+1)+'段已复制 · '+nfmt(seg.items.length)+'注（总数'+nfmt(seg.total)+'注，当前选中套不去重）'}).catch(function(){get('s789BatchInfo').textContent='自动复制被限制，可长按下方号码复制';get('s789BatchText').focus();get('s789BatchText').select()});
  };
  for(var pi=0;pi<10;pi++)(function(i){var el=get('s789Digit'+i);if(el)el.onchange=function(){nowPools=null;resetMetrics()}})(pi);
  get('s789RunBack').onclick=runBacktest;
