@@ -11,6 +11,8 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+
+# Scheduled by GitHub Actions every 20 minutes; source is the official Sporttery API.
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
