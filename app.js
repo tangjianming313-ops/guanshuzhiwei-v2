@@ -28,7 +28,7 @@ function applyAutoData(d){
   loadedIssues.add(issue);lastIssueNumber=Number(issue);historyRows.push(number.slice(0,4));changed=true;
  });
  meta=d;
- if(changed){renderHistory();if(window.Strategy789)window.Strategy789.onHistoryChange(historyRows,meta);}
+ if(changed){renderHistory();if(window.Strategy789)window.Strategy789.onHistoryChange(historyRows,meta);window.dispatchEvent(new CustomEvent('p5-history-update',{detail:{rows:historyRows.slice(),meta:meta}}));}
  else if($('overviewSync')&&meta.latestIssue)$('overviewSync').textContent='已同步 '+meta.latestIssue;
  if($('overviewSync')&&meta.updatedAt)$('overviewSync').title='数据源：'+(meta.source||'未知')+'；最新完整号码：'+(meta.latestNumber||'未知')+'；更新时间：'+new Date(meta.updatedAt).toLocaleString('zh-CN');
 }
@@ -47,7 +47,7 @@ fetch('./data/history-front4-export-7798.txt',{cache:'no-store'})
   historyRows=baseRows.slice();renderHistory();
   return refreshAutoData();
  })
- .then(()=>{if(window.Strategy789)window.Strategy789.onHistoryChange(historyRows,meta);})
+ .then(()=>{if(window.Strategy789)window.Strategy789.onHistoryChange(historyRows,meta);window.dispatchEvent(new CustomEvent('p5-history-update',{detail:{rows:historyRows.slice(),meta:meta}}));})
  .catch(e=>{ $('overviewCount').textContent='加载失败';$('historySummary').textContent=e.message;console.error(e)});
 $('exportHistory').onclick=()=>{const blob=new Blob([historyRows.join('\n')+'\n'],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='观数知微_前四位历史_'+historyRows.length+'条.txt';a.click();URL.revokeObjectURL(url)};
 $('showLatest').onclick=()=>{$('historyList').scrollIntoView({behavior:'smooth',block:'end'})};
