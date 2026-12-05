@@ -1,4 +1,4 @@
-/* 观数知微 | 三套固定7+8+9排码与真实记录回测 | 和值8-28 */
+/* 观数知微 | 十套自主位置排码与真实记录回测 | 共享筛选规则 */
 (function(){
 'use strict';
 var ROOT='strategy789',KEY='gszw-strategy789-picks-v1',SET_KEY='gszw-strategy789-custom-sets-v1';
@@ -417,7 +417,7 @@ function renderSafeBreakdown(byCount,bySet,byCombo,totalPeriods){
  '<p class="s789-helper">按每套自身的累计成本及中奖注数统计；同一个四位号码同时被多个套覆盖时，各套分别计注。</p>'+
  table(['套数','命中期数','中奖注数','奖金','本套投入','净收益'],setRows)+
  '<h3 class="s789-smallhead s789-subhead">③ 具体同时命中了哪几套？</h3>'+
- table(['实际命中组合','期数','奖金','三套合计投入','净收益'],combRows)+
+ table(['实际命中组合','期数','奖金','当前参与套数投入','净收益'],combRows)+
  '<p class="s789-helper">核对：'+totalPeriodsByCount+'期，奖金'+strmoney(prizeByCount)+'，投入'+strmoney(costByCount)+'，净收益'+money(prizeByCount-costByCount)+'。所有金额仅为事后条件历史模拟。</p>';
  root.style.display='block';
 }
