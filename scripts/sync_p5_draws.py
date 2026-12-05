@@ -53,15 +53,15 @@ def parse_rows(payload):
         if issue is None or not isinstance(result, str):
             continue
         issue = str(issue).strip()
-        digits = re.findall(r"(?<!\\d)\\d(?!\\d)", result)
+        digits = re.findall(r"(?<!\d)\d(?!\d)", result)
         if len(digits) == 5:
             number = "".join(digits)
         else:
-            compact = re.sub(r"\\D", "", result)
+            compact = re.sub(r"\D", "", result)
             if len(compact) != 5:
                 continue
             number = compact
-        if not re.fullmatch(r"\\d{5,8}", issue):
+        if not re.fullmatch(r"\d{5,8}", issue):
             continue
         date = item.get("lotteryDrawTime") or item.get("drawDate") or item.get("lotteryDrawDate") or ""
         found.append({"issue": issue, "date": str(date), "number": number})
@@ -71,7 +71,7 @@ def parse_rows(payload):
     return sorted(unique.values(), key=lambda x: int(x["issue"]))
 
 def main():
-    base = [x.strip() for x in BASE_FILE.read_text(encoding="utf-8").splitlines() if re.fullmatch(r"\\d{4}", x.strip())]
+    base = [x.strip() for x in BASE_FILE.read_text(encoding="utf-8").splitlines() if re.fullmatch(r"\d{4}", x.strip())]
     if len(base) != 7798:
         raise RuntimeError(f"基础历史文件条数异常：{len(base)}，预期 7798；拒绝同步")
     old = {"draws": []}
@@ -111,7 +111,7 @@ def main():
     seen = set()
     for row in merged:
         issue, number = str(row.get("issue", "")), str(row.get("number", ""))
-        if issue in seen or not re.fullmatch(r"\\d{5,8}", issue) or not re.fullmatch(r"\\d{5}", number):
+        if issue in seen or not re.fullmatch(r"\d{5,8}", issue) or not re.fullmatch(r"\d{5}", number):
             raise RuntimeError("增量记录存在重复期号或号码格式错误；拒绝写入")
         seen.add(issue)
     latest = merged[-1] if merged else None
@@ -124,7 +124,7 @@ def main():
         "latestNumber": latest["number"] if latest else "",
         "draws": merged,
     }
-    AUTO_FILE.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    AUTO_FILE.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"同步完成：增量期数 {len(merged)}；最新 {output['latestIssue']} {output['latestNumber']}")
     print(f"数据文件：{AUTO_FILE}")
 
