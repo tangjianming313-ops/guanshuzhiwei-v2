@@ -93,7 +93,8 @@ def main():
         time.sleep(0.35)
     by_issue = {r["issue"]: r for r in official}
     official = sorted(by_issue.values(), key=lambda x: int(x["issue"]))
-    anchor = base[-12:]
+    prior_numbers = [str(r.get("number", ""))[:4] for r in old_draws if isinstance(r, dict)]
+    anchor = (base + prior_numbers)[-12:]
     anchor_start = None
     values = [r["number"][:4] for r in official]
     for i in range(0, len(values) - len(anchor) + 1):
@@ -114,7 +115,7 @@ def main():
         if issue in seen or not re.fullmatch(r"\d{5,8}", issue) or not re.fullmatch(r"\d{5}", number):
             raise RuntimeError("增量记录存在重复期号或号码格式错误；拒绝写入")
         seen.add(issue)
-    latest = merged[-1] if merged else None
+    latest = official[-1] if official else (merged[-1] if merged else None)
     output = {
         "source": "中国体育彩票官方网站",
         "gameNo": "37",
