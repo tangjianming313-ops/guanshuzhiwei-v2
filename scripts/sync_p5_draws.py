@@ -118,7 +118,7 @@ def main():
     output = {
         "source": "中国体育彩票官方网站",
         "gameNo": "37",
-        "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "updatedAt": (old.get("updatedAt") if old_draws == merged and old.get("updatedAt") else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
         "latestIssue": latest["issue"] if latest else "",
         "latestDate": latest.get("date", "") if latest else "",
         "latestNumber": latest["number"] if latest else "",
