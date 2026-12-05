@@ -34,11 +34,11 @@ def fetch_source():
         issue = str(row.get("period", "")).strip()
         date = str(row.get("date", "")).strip()
         number = str(row.get("winningNumber", "")).strip()
-        if not re.fullmatch(r"\\d{7}", issue):
+        if not re.fullmatch(r"\d{7}", issue):
             raise RuntimeError("来源出现无效期号，拒绝更新")
-        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", date):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
             raise RuntimeError("来源出现无效开奖日期，拒绝更新")
-        if not re.fullmatch(r"\\d{5}", number):
+        if not re.fullmatch(r"\d{5}", number):
             raise RuntimeError("来源出现无效5位开奖号码，拒绝更新")
         rows.append({"issue": issue, "date": date, "number": number})
     if len(rows) < 7000:
@@ -52,7 +52,7 @@ def fetch_source():
 
 def main():
     base = [x.strip() for x in BASE_FILE.read_text(encoding="utf-8").splitlines()
-            if re.fullmatch(r"\\d{4}", x.strip())]
+            if re.fullmatch(r"\d{4}", x.strip())]
     if len(base) != 7798:
         raise RuntimeError(f"基础历史文件条数异常：{len(base)}，预期 7798；拒绝同步")
 
@@ -81,7 +81,7 @@ def main():
     previous = 0
     for row in merged:
         issue, number = str(row.get("issue", "")), str(row.get("number", ""))
-        if not re.fullmatch(r"\\d{7}", issue) or not re.fullmatch(r"\\d{5}", number):
+        if not re.fullmatch(r"\d{7}", issue) or not re.fullmatch(r"\d{5}", number):
             raise RuntimeError("增量记录格式异常，拒绝写入")
         if issue in seen or int(issue) <= previous:
             raise RuntimeError("增量记录期号重复或倒序，拒绝写入")
@@ -100,7 +100,7 @@ def main():
         "baseAnchor": base[-12:],
         "draws": merged,
     }
-    AUTO_FILE.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    AUTO_FILE.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"同步成功：新增/累计增量 {len(merged)} 条；最新 {latest['issue']} {latest['date']} {latest['number']}")
     print(f"数据来源：{SOURCE_URL}")
 
