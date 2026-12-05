@@ -8,11 +8,11 @@ document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click',()=>{showPage(b.dataset.jump);setTimeout(()=>{const t=document.querySelector(b.dataset.scroll||'#strategy789');if(t)t.scrollIntoView({behavior:'smooth',block:'start'})},80)}));
 function renderHistory(){
  $('overviewCount').textContent=historyRows.length.toLocaleString('zh-CN');
- $('overviewLatest').textContent=historyRows.at(-1)||'----';
+ $('overviewLatest').textContent=(meta&&/^\\d{5}$/.test(String(meta.latestNumber||''))?String(meta.latestNumber).slice(0,4):(historyRows[historyRows.length-1]||'----'));
  $('historySummary').textContent='共 '+historyRows.length.toLocaleString('zh-CN')+' 条记录；顺序：最旧 → 最新；只含前四位，保留前导零。';
  const list=$('historyList');list.innerHTML='';
  historyRows.slice(-100).reverse().forEach((n,i)=>{const d=document.createElement('div');d.className='history-item';d.innerHTML='<small>最近第'+(i+1)+'条</small><b></b>';d.querySelector('b').textContent=n;list.appendChild(d)});
- if($('overviewSync'))$('overviewSync').textContent=meta&&meta.latestIssue?'已同步 '+meta.latestIssue:'等待官方同步';
+ if($('overviewSync'))$('overviewSync').textContent=meta&&meta.latestIssue?'已同步 '+meta.latestIssue:'等待同步';
 }
 function applyAutoData(d){
  if(!d||!Array.isArray(d.draws))throw Error('自动开奖数据格式异常');
@@ -30,14 +30,14 @@ function applyAutoData(d){
  meta=d;
  if(changed){renderHistory();if(window.Strategy789)window.Strategy789.onHistoryChange(historyRows,meta);}
  else if($('overviewSync')&&meta.latestIssue)$('overviewSync').textContent='已同步 '+meta.latestIssue;
- if($('overviewSync')&&meta.updatedAt)$('overviewSync').title='数据更新时间：'+new Date(meta.updatedAt).toLocaleString('zh-CN');
+ if($('overviewSync')&&meta.updatedAt)$('overviewSync').title='数据源：'+(meta.source||'未知')+'；最新完整号码：'+(meta.latestNumber||'未知')+'；更新时间：'+new Date(meta.updatedAt).toLocaleString('zh-CN');
 }
 async function refreshAutoData(){
  try{
-  const r=await fetch('./data/draws-auto.json?t='+Date.now(),{cache:'no-store'});
+  const r=await fetch(new URL('./data/draws-auto.json',document.baseURI).href+'?t='+Date.now(),{cache:'no-store'});
   if(!r.ok)throw Error('自动开奖数据暂不可用');
   applyAutoData(await r.json());
- }catch(e){console.warn('自动开奖同步：',e.message);if(!$('overviewSync').textContent||$('overviewSync').textContent==='等待官方同步')$('overviewSync').textContent='同步待重试';}
+ }catch(e){console.warn('自动开奖同步：',e.message);if($('overviewSync')){$('overviewSync').textContent='同步失败';$('overviewSync').title='原因：'+e.message;}}
 }
 fetch('./data/history-front4-export-7798.txt',{cache:'no-store'})
  .then(r=>{if(!r.ok)throw Error('历史文件加载失败');return r.text()})
