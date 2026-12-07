@@ -63,6 +63,7 @@ try {
   if (parity.failures.length || parity.checks !== 24) throw new Error('优化回测引擎与原始算法不一致：' + JSON.stringify(parity));
   console.log('Backtest engine parity:', JSON.stringify(parity));
 
+  await page.locator('[data-page="backtest"]').click();
   await page.locator('#s789BackN').selectOption('30');
   await page.locator('#s789BackMode').selectOption('simulation');
   await page.locator('#s789RunBack').click();
@@ -74,6 +75,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#s789BackStatus')?.textContent === '回测完成。', { timeout: 60000 });
   if (!(await page.locator('#s789BackTitle').innerText()).includes('事后安全随机')) throw new Error('事后条件模拟没有生成结果');
 
+  await page.locator('[data-page="strategy789"]').click();
   const saveButton = page.locator('#s789Save');
   await saveButton.click();
   if (!(await page.locator('#s789RecordRows').innerText()).includes('待开奖')) throw new Error('本机记录保存失败');
