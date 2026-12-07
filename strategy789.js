@@ -485,7 +485,7 @@ async function setBacktestControlLock(locked){
  }
 }
 var backtestControlStates=[];
-function runBacktest(){
+async function runBacktest(){
  if(busy)return;
  busy=true;setBacktestControlLock(true);
  var n=Number(get('s789BackN').value),mode=get('s789BackMode').value;
