@@ -116,7 +116,7 @@ function buildTransitionBanTimeline(end){
 function baseFor(prior,precomputedBans){
  var isIndex=typeof prior==='number',length=isIndex?prior:prior.length,cfg=currentFilterSettings();
  var tenRows=isIndex?historyRows.slice(Math.max(0,length-10),length):prior.slice(-10);
- var recentN=Number.isInteger(cfg.recentN)?cfg.recentN:750;
+ var recentN=arguments.length>2&&precomputedBans&&precomputedBans.ignoreRecent===true?0:(Number.isInteger(cfg.recentN)?cfg.recentN:750);
  var recentRows=recentN>0?(isIndex?historyRows.slice(Math.max(0,length-recentN),length):prior.slice(-recentN)):[];
  var ten=tenRows.map(function(s){return s.split('')}),recent750=recentN>0?new Set(recentRows):new Set();
  var bans=arguments.length>1?precomputedBans:(transitionEnabled()?transitionBans(prior):null),base=[];
@@ -381,7 +381,7 @@ async function backtestSafeRandom(n){
   var safe=combos.filter(function(p){return !(p.mask&actualPairMask)});
   if(!safe.length)throw Error('历史第'+(i+1)+'期找不到两组排不中的对数。');
   var chosen=safe[Math.floor(random()*safe.length)];
-  var base=baseFor(i,banTimeline[i]),sizes=sumCountsForBase(base,chosen.mask);
+  var base=baseFor(i,banTimeline[i],{ignoreRecent:true}),sizes=sumCountsForBase(base,chosen.mask);
   var nGroups=sizes.reduce(function(a,b){return a+b},0),cost=nGroups*STAKE;
   var eligible=!!candidate&&base.some(function(e){return e.n===Number(actual)});
   var tiers=Array.from({length:10},function(_,j){return eligible&&selectedSetIndices.indexOf(j)>=0&&(candidate.tierMask&(1<<j))?1:0});
