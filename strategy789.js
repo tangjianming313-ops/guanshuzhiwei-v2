@@ -479,7 +479,9 @@ async function setBacktestControlLock(locked){
  var root=get(ROOT);if(!root)return;
  if(locked){
   if(backtestControlStates.length)return;
-  root.querySelectorAll('input,select,textarea,button').forEach(function(el){backtestControlStates.push([el,el.disabled]);el.disabled=true});
+  var controls=Array.from(root.querySelectorAll('input,select,textarea,button'));
+  ['s789BackN','s789BackMode','s789RandomSeed','s789Reroll','s789RunBack'].forEach(function(id){var el=get(id);if(el&&controls.indexOf(el)<0)controls.push(el)});
+  controls.forEach(function(el){backtestControlStates.push([el,el.disabled]);el.disabled=true});
  }else{
   backtestControlStates.forEach(function(entry){entry[0].disabled=entry[1]});
   backtestControlStates=[];
@@ -497,7 +499,7 @@ async function runBacktest(){
   if(mode==='recorded'){backtestRecorded(n)}else if(mode==='safe-random'){await backtestSafeRandom(n)}else{await backtestSimulation(n)}
   get('s789BackStatus').textContent='回测完成。';
  }catch(e){get('s789BackStatus').textContent='回测失败：'+e.message}
- finally{setBacktestControlLock(false);busy=false;get('s789RunBack').disabled=false}
+ finally{setBacktestControlLock(false);busy=false}
 }
 function exportRecords(){
  var rows=saved(),payload={app:'观数知微',strategy:'custom-10-sets-shared-filter',exportedAt:new Date().toISOString(),records:rows};
