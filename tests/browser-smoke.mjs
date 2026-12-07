@@ -58,7 +58,7 @@ try {
   await page.locator('#s789Digit2').selectOption('1');
   await page.locator('#s789Digit3').selectOption('6');
   await page.locator('#s789Preview').click();
-  await page.waitForFunction(() => document.querySelector('#s789Status')?.textContent?.includes('号码池'));
+  await page.waitForFunction(() => document.querySelector('#s789Status')?.textContent?.includes('预览已完成'));
   const parity = await page.evaluate(() => window.Strategy789.runEngineSelfTest());
   if (parity.failures.length || parity.checks !== 24) throw new Error('优化回测引擎与原始算法不一致：' + JSON.stringify(parity));
   console.log('Backtest engine parity:', JSON.stringify(parity));
@@ -89,6 +89,8 @@ try {
 
   await page.locator('[data-page="history"]').click();
   await page.waitForFunction(() => document.querySelectorAll('#historyList .history-item').length > 0);
+  const latestHistoryLabel = await page.locator('#historyList .history-item').first().locator('small').innerText();
+  if (latestHistoryLabel !== '2026326 · 2026-12-06') throw new Error('历史页面期号标签不准确：' + latestHistoryLabel);
   await page.screenshot({ path: 'artifacts/history-mobile.png', fullPage: true });
 
   await page.setViewportSize({ width: 1440, height: 1000 });
