@@ -116,7 +116,7 @@ function buildTransitionBanTimeline(end){
 function baseFor(prior,precomputedBans){
  var isIndex=typeof prior==='number',length=isIndex?prior:prior.length,cfg=currentFilterSettings();
  var tenRows=isIndex?historyRows.slice(Math.max(0,length-10),length):prior.slice(-10);
- var recentN=arguments.length>2&&precomputedBans&&precomputedBans.ignoreRecent===true?0:(Number.isInteger(cfg.recentN)?cfg.recentN:750);
+ var recentN=arguments.length>2&&arguments[2]&&arguments[2].ignoreRecent===true?0:(Number.isInteger(cfg.recentN)?cfg.recentN:750);
  var recentRows=recentN>0?(isIndex?historyRows.slice(Math.max(0,length-recentN),length):prior.slice(-recentN)):[];
  var ten=tenRows.map(function(s){return s.split('')}),recent750=recentN>0?new Set(recentRows):new Set();
  var bans=arguments.length>1?precomputedBans:(transitionEnabled()?transitionBans(prior):null),base=[];
