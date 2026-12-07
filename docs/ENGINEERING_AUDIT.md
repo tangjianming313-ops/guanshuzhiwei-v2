@@ -136,3 +136,23 @@ The GitHub Actions run for the current performance/refactor commit completed suc
 - Passed: `node --check` for all browser scripts, Python sync-script byte-compilation, Chromium install, local static server, mobile/desktop browser smoke test, and screenshot artifact upload.
 - The screenshot review confirmed the filter controls now render as compact two-column mobile options and four-column desktop options; the strategy section is navigable as a separate page.
 - This remains a smoke test. It does not yet exercise every save/import/backtest workflow, verify every data-source failure mode, or establish an Android-device performance benchmark.
+
+## Fifth-pass: full issue index and fused backtest scan (2026-12-07)
+
+29. **The 7,798-row baseline was verified against the public 17500.cn mirror dataset.** The public CSV contains 7,801 rows from issue 2004001 through 2026326 as of 2026-12-06. The first 7,798 four-digit prefixes match the site's existing baseline row-for-row; the remaining three rows are issues 2026324–2026326. The mirror's latest result (2026326, 21529) also matches the live 17500.cn page. This is a third-party public mirror, not a direct feed from the lottery operator; the site labels its own data as reference-only and points users to official announcements for final confirmation.
+30. **Added `data/history-index.json` with 7,801 issue/date/full-result records.** The website now derives the front-four history from this index and validates each row's issue, real calendar date, five-digit number, and front-four prefix. The 7,798-row text file is retained as the fixed baseline and is compared against every corresponding index row. The automatic tail must match the index suffix exactly before the page applies the new snapshot.
+31. **Removed arithmetic issue-number reconstruction from backtest labels.** `historyIssueAt(index)` now looks up the exact issue ID at that history index. This avoids assuming that subtracting row offsets from the latest issue ID is always valid.
+32. **Scheduled sync now verifies the entire 7,798-row baseline, not just a 12-row anchor.** It regenerates the complete issue index and the incremental tail from the public CSV, and commits both files together. If any baseline row differs, the sync aborts without overwriting history.
+33. **Fused the normal and post-result conditional backtest candidate scan.** Instead of allocating a candidate array for each draw and then scanning it again to count each set, the backtest now filters the 10,000-number universe once per draw and counts active-set membership during that same pass. The preview path remains unchanged. A browser self-test compares the fused scan against the prior array-based implementation over the last 12 historical periods for both normal pair exclusions and a historically safe post-result pair.
+34. **Fixed stray literal escaped newline text in the HTML.** The browser test now checks rendered body text for this artifact.
+
+## Fifth-pass validation status
+
+- Data snapshot: 7,801 rows, 2004001–2026326; 7,798 baseline prefixes match the public CSV exactly; three incremental rows match issue/date/full-number fields.
+- Python data-integrity suite: four tests pass (schema/order, full baseline parity, exact auto suffix, latest metadata).
+- Browser engine parity: 12 periods × 2 modes = 24 comparisons, zero mismatches.
+- Browser workflow now exercises a 200-period normal backtest, a 30-period post-result conditional simulation, one local record save, JSON backup export, mobile/desktop layout, navigation, and exact history labels.
+- 100× speedup is still not claimed. The 200-period browser benchmark is recorded by CI; it is a reproducible workload measurement, not proof of 100× versus the old build unless both versions are benchmarked on the same device/runtime.
+- Physical Android device testing remains outstanding; Chromium viewport tests are not a substitute for a real Android phone.
+- Payout remains `PRIZE=932` in the current engine. Do not silently change it to 980; that requires a separately approved rule/value change.
+- The public mirror is not the lottery operator's official publication. The live 17500.cn page was checked for issue 2026326 / result 21529, but final result authority remains the operator's official announcement.
