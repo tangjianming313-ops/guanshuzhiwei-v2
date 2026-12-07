@@ -159,7 +159,7 @@ function setStatus(msg,type){
 function validRecordShape(x){
  if(!x||!Number.isInteger(x.asOfIndex)||x.asOfIndex<1||x.asOfIndex>1000000)return false;
  if(typeof x.baseLast!=='string'||!/^\d{4}$/.test(x.baseLast))return false;
- if(!Array.isArray(x.counts)||!Array.isArray(x.poolBits)||(x.counts.length!==3&&x.counts.length!==10)||x.poolBits.length!==x.counts.length)return false;
+ if(!Array.isArray(x.counts)||!Array.isArray(x.poolBits)||(x.counts.length<1||x.counts.length>10)||x.poolBits.length!==x.counts.length)return false;
  if(!x.counts.every(function(n){return Number.isInteger(n)&&n>=0&&n<=ALL}))return false;
  if(!x.poolBits.every(function(encoded){if(typeof encoded!=='string'||encoded.length!==1668)return false;try{return atob(encoded).length===1250}catch(_){return false}}))return false;
  var ps=Array.isArray(x.pairs)?x.pairs:[x.pairA,x.pairB].filter(Boolean);
@@ -511,7 +511,7 @@ function importRecords(file){
    if(!Array.isArray(incoming))throw Error('不是有效的选号备份。');
    var items=saved(),num=0;
    incoming.forEach(function(r){
-    if(!validRecordShape(r)||!Number.isInteger(r.asOfIndex)||!Array.isArray(r.poolBits)||(r.poolBits.length!==3&&r.poolBits.length!==10)||r.poolBits.some(function(t){return typeof t!=='string'||t.length>6000})||!Array.isArray(r.counts)||(r.counts.length!==3&&r.counts.length!==10)||!((Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length>=1&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length<=5&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).every(function(p){return /^\d\d$/.test(p)&&p[0]!==p[1]}))||items.some(function(t){return t.asOfIndex===r.asOfIndex}))return;
+    if(!validRecordShape(r)||!Number.isInteger(r.asOfIndex)||!Array.isArray(r.poolBits)||(r.poolBits.length<1||r.poolBits.length>10)||r.poolBits.some(function(t){return typeof t!=='string'||t.length>6000})||!Array.isArray(r.counts)||(r.counts.length<1||r.counts.length>10)||!((Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length>=1&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length<=5&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).every(function(p){return /^\d\d$/.test(p)&&p[0]!==p[1]}))||items.some(function(t){return t.asOfIndex===r.asOfIndex}))return;
     items.push({version:1,asOfIndex:r.asOfIndex,issue:String(r.issue||'历史第'+(r.asOfIndex+1)+'条'),baseLast:String(r.baseLast||''),baseFingerprint:r.baseFingerprint||null,pairs:(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)),pairA:r.pairA||r.pairs[0],pairB:r.pairB||r.pairs[1]||r.pairs[0],filters:r.filters&&Number.isInteger(r.filters.sumMin)&&Number.isInteger(r.filters.sumMax)?r.filters:null,counts:r.counts,poolBits:r.poolBits,createdAt:r.createdAt,origin:'imported',selectedSetIndices:Array.isArray(r.selectedSetIndices)?r.selectedSetIndices.slice():[0,1,2],setDigits:Array.isArray(r.setDigits)?r.setDigits:[],rule:r.rule||'custom10-shared-filter',stake:STAKE,prize:PRIZE});num++;
    });
    store(items);recentRecords=items;updateInputs();renderRecords();setStatus('成功导入'+num+'条记录。外部导入的历史期次仅用于核对，不列为本机原始记录。','ok');
