@@ -163,7 +163,7 @@ function baseCurrent(){
 }
 function currentIssue(){
  var last=metadata&&metadata.draws&&metadata.draws.length?metadata.draws[metadata.draws.length-1]:null;
- if(last&&last.front4===historyRows[historyRows.length-1]&&/^\d{7}$/.test(last.issue||'')){
+ if(last&&String(last.number||'').slice(0,4)===historyRows[historyRows.length-1]&&/^\d{7}$/.test(last.issue||'')){
   var year=last.issue.slice(0,4),seq=Number(last.issue.slice(4));
   if(seq>=1&&seq<365)return year+String(seq+1).padStart(3,'0');
  }
