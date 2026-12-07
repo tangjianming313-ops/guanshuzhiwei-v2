@@ -90,10 +90,33 @@ var T6_PAIRS=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]],T6_KEY='gszw-s789-transition6
 function transitionEnabled(){var el=get('s789Transition6Enabled');if(el)return !!el.checked;try{var v=localStorage.getItem(T6_KEY);return v===null?true:v==='1'}catch(_){return true}}
 function transitionBans(prior){if(!prior||prior.length<2)return null;var out=[];T6_PAIRS.forEach(function(pair){var counts=new Uint32Array(100),state=Number(prior[prior.length-1][pair[0]]+prior[prior.length-1][pair[1]]);for(var i=1;i<prior.length;i++)if(Number(prior[i-1][pair[0]]+prior[i-1][pair[1]])===state)counts[Number(prior[i][pair[0]]+prior[i][pair[1]])]++;var low=0;for(var k=1;k<100;k++)if(counts[k]<counts[low])low=k;out.push(String(low).padStart(2,'0'))});return out}
 function matchesTransitionBan(code,bans){return !!bans&&T6_PAIRS.some(function(pair,i){return code[pair[0]]+code[pair[1]]===bans[i]})}
-function baseFor(prior){
+function buildTransitionBanTimeline(end){
+ var timeline=new Array(end),enabled=transitionEnabled();
+ if(!enabled)return timeline;
+ var hist=T6_PAIRS.map(function(){return new Uint32Array(10000)});
+ for(var i=0;i<end;i++){
+  if(i>=2){
+   var from=historyRows[i-2],to=historyRows[i-1];
+   for(var p=0;p<T6_PAIRS.length;p++){
+    var pair=T6_PAIRS[p],state=Number(from[pair[0]]+from[pair[1]]),next=Number(to[pair[0]]+to[pair[1]]);
+    hist[p][state*100+next]++;
+   }
+  }
+  if(i<2){timeline[i]=null;continue;}
+  var last=historyRows[i-1],bans=[];
+  for(var q=0;q<T6_PAIRS.length;q++){
+   var pp=T6_PAIRS[q],current=Number(last[pp[0]]+last[pp[1]]),offset=current*100,low=0;
+   for(var k=1;k<100;k++)if(hist[q][offset+k]<hist[q][offset+low])low=k;
+   bans.push(String(low).padStart(2,'0'));
+  }
+  timeline[i]=bans;
+ }
+ return timeline;
+}
+function baseFor(prior,precomputedBans){
  var ten=prior.slice(-10).map(function(s){return s.split('')}),cfg=currentFilterSettings();
  var recentN=Number.isInteger(cfg.recentN)?cfg.recentN:750;var recent750=recentN>0?new Set(prior.slice(-recentN)):new Set();
- var bans=transitionEnabled()?transitionBans(prior):null,base=[];
+ var bans=arguments.length>1?precomputedBans:(transitionEnabled()?transitionBans(prior):null),base=[];
  for(var i=0;i<ALL;i++){
   var e=info[i];if(!e||!filterEntry(e,cfg)||recent750.has(e.s)||matchesTransitionBan(e.s,bans))continue;
   var clash=ten.some(function(a){var matched=0;for(var j=0;j<4;j++){if(a[j]===e.s[j])matched++}return matched>=3});
@@ -298,9 +321,9 @@ function comboMasks(){
  return out;
 }
 async function backtestSimulation(n){
- var pairs=validPairs(),totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0;
+ var pairs=validPairs(),totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0,banTimeline=buildTransitionBanTimeline(end);
  for(var i=start;i<end;i++){
-  var b=baseFor(historyRows.slice(0,i)),code=historyRows[i],e=info[Number(code)],sizes=sumCountsForPairs(b,pairs),cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
+  var b=baseFor(historyRows.slice(0,i),banTimeline[i]),code=historyRows[i],e=info[Number(code)],sizes=sumCountsForPairs(b,pairs),cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
   var eligible=!!e&&b.some(function(x){return x.n===Number(code)})&&!hasAnySelectedPair(code,pairs),wins=eligible?selectedSetIndices.reduce(function(a,j){return a+((e.tierMask&(1<<j))?1:0)},0):0;
   totalCost+=cost;totalHits+=wins;if(wins){hitPeriods++;miss=0}else{miss++;maxMiss=Math.max(maxMiss,miss)}
   for(var t=0;t<10;t++)averageSizes[t]+=sizes[t];
@@ -336,7 +359,7 @@ function safeRandom(seed){
 async function backtestSafeRandom(n){
  var seed=Number(get('s789RandomSeed').value);
  if(!Number.isSafeInteger(seed)||seed<1||seed>4294967295)throw Error('随机种子须在1—4294967295之间。');
- var random=safeRandom(seed),combos=comboMasks(),end=historyRows.length,start=Math.max(0,end-n);
+ var random=safeRandom(seed),combos=comboMasks(),end=historyRows.length,start=Math.max(0,end-n),banTimeline=buildTransitionBanTimeline(end);
  var totalCost=0,totalPrize=0,totalHits=0,totalHitPeriods=0,totalGroups=0,byTier=Array(10).fill(0),byTierGroups=Array(10).fill(0),distribution=Array(11).fill(0),missStreak=0,hitStreak=0,maxMiss=0,maxHit=0,maxMissStart=-1,maxMissEnd=-1,maxHitStart=-1,maxHitEnd=-1;
  var outcomeStats=Array.from({length:11},function(){return {periods:0,tickets:0,cost:0,prize:0}}),tierStats=Array.from({length:10},function(){return {periods:0,tickets:0,cost:0,prize:0}}),combinationStats=Array.from({length:1024},function(){return {periods:0,cost:0,prize:0}});
  var records=[];
@@ -345,7 +368,7 @@ async function backtestSafeRandom(n){
   var safe=combos.filter(function(p){return !(p.mask&actualPairMask)});
   if(!safe.length)throw Error('历史第'+(i+1)+'期找不到两组排不中的对数。');
   var chosen=safe[Math.floor(random()*safe.length)];
-  var base=baseFor(historyRows.slice(0,i)),sizes=sumCountsForBase(base,chosen.mask);
+  var base=baseFor(historyRows.slice(0,i),banTimeline[i]),sizes=sumCountsForBase(base,chosen.mask);
   var nGroups=sizes.reduce(function(a,b){return a+b},0),cost=nGroups*STAKE;
   var eligible=!!candidate&&base.some(function(e){return e.n===Number(actual)});
   var tiers=Array.from({length:10},function(_,j){return eligible&&selectedSetIndices.indexOf(j)>=0&&(candidate.tierMask&(1<<j))?1:0});
