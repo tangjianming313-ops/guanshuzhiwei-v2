@@ -120,3 +120,19 @@ The GitHub Actions run for the current performance/refactor commit completed suc
 - GitHub Actions run for commit `851346245cba2a9e6f6574ccffd08da8e53c986b` completed successfully: `node --check` for `app.js`, `strategy789.js`, `transition6.js`, and Python byte-compilation for the sync script.
 - The failed earlier CI attempt was due to the missing `async` keyword and was fixed before this successful run.
 - These tests establish syntax and algorithm-level equivalence for the tested primitives; they do not yet constitute a full browser integration test or prove any fixed speed multiplier.
+
+## Fourth-pass findings and browser verification
+
+23. **Snapshot validation rejected valid one-, two-, and four-to-nine-set records.** The interface permits selecting 1–10 complete custom sets, but the storage validator and importer accepted only exactly 3 or 10 bitsets. This silently filtered otherwise valid local records on the next read. Both now accept 1–10 sets while still requiring counts and bitsets to have matching lengths.
+24. **The strategy section was missing the shared `.page` class.** The navigation code hides/shows only `.page` sections. The 10-set section therefore remained visible while other tabs were selected. It now participates in the same one-page-at-a-time navigation system; its accessible label was corrected to describe the actual 10-set interface.
+25. **The broad label/input CSS made filter checkboxes oversized.** A generic input selector applied 47px text-field dimensions to checkboxes, and the 32 generated pattern options had no compact layout rules. The selector now excludes checkboxes; the options render as compact responsive controls (four columns on desktop, two on mobile), with explicit 16px checkbox dimensions and visible focus/checked states.
+26. **Static asset cache keys were stale after source changes.** The HTML now bumps CSS and JavaScript query versions so a returning browser does not keep serving older cached engine or sync code.
+27. **Automatic draw merge was not atomic and did not detect conflicting duplicate issue IDs.** Previously, rows could be appended before a later invalid row threw; duplicate issue IDs were silently skipped even if their result differed. The merge now stages and validates all rows first, checks duplicate issue IDs against a number map, rejects conflicts, and commits the new rows only after the entire payload passes validation.
+28. **Browser smoke coverage added.** Playwright now checks page load, history count rendering, exclusive main-page navigation, all 32 generated filter controls, computed checkbox dimensions, history rendering, and screenshots at 390px mobile and 1440px desktop widths.
+
+## Fourth-pass validation
+
+- GitHub Actions run `47824643683` completed successfully for commit `a0e3dbbbb0f52944467373883e64db83ceeceb66`.
+- Passed: `node --check` for all browser scripts, Python sync-script byte-compilation, Chromium install, local static server, mobile/desktop browser smoke test, and screenshot artifact upload.
+- The screenshot review confirmed the filter controls now render as compact two-column mobile options and four-column desktop options; the strategy section is navigable as a separate page.
+- This remains a smoke test. It does not yet exercise every save/import/backtest workflow, verify every data-source failure mode, or establish an Android-device performance benchmark.
