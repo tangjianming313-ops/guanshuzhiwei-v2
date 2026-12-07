@@ -98,3 +98,11 @@ The "100x faster" target is a benchmark objective, not a claim. Establish repeat
 - The historical file's 7,798 valid rows remain unverified as a complete official history. The 7,763 base + 35 auto-updated count is not a substitute for the user's separate 7,790 target until issue-by-issue reconciliation is complete.
 - Period labels are still partly inferred from the latest issue number. A verified issue map is needed before labels can be treated as official.
 - A true Web Worker split, bitset-based candidate engine, and full responsive design-system rebuild remain future work.
+
+16. **Candidate feature extraction moved out of the hot loop.** The 10,000-number metadata now stores sum, odd/even pattern, big/small pattern, and all six position-pair values once during initialization. Per-period filtering reuses these fields instead of repeatedly reducing arrays and rebuilding pattern strings.
+17. **Design stylesheet needs consolidation before a full visual redesign.** The current `strategy789.css` contains 160 selector blocks across 126 lines; a selector scan found 4 repeated blocks each for `.s789-custom-grid`, `.s789-position-grid`, `.s789-position-grid input`, `.s789-random-pick`, `.s789-random-pick label`, and `.s789-sets-ten`, plus repeated hero, panel, grid, metric, batch, and mobile media-query overrides. There are 13 `!important` declarations and no shared root token layer. This is a maintenance and cascade-risk issue; consolidate selectors and define tokens before adding new effects.
+18. **The design pass must be screenshot-driven.** Current repository access allows source review but not a reliable rendered-device inspection. Avoid declaring the visual redesign complete until the page is checked at common Android widths, with keyboard open, long result lists, empty/error/loading states, and dark/light browser settings.
+
+### Latest CI status
+
+The GitHub Actions run for the current performance/refactor commit completed successfully: JavaScript syntax checks and Python sync-script byte-compilation both passed. This confirms syntax only; it is not a full functional/browser test.
