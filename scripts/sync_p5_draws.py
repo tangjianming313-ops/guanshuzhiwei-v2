@@ -106,7 +106,7 @@ def main():
         "draws": incremental,
     }
 
-    index_text = json.dumps(index_output, ensure_ascii=False, separators=(",", ":")) + "\n"
+    index_text = json.dumps(index_output, ensure_ascii=False, indent=2) + "\n"
     auto_text = json.dumps(auto_output, ensure_ascii=False, indent=2) + "\n"
     if not INDEX_FILE.exists() or INDEX_FILE.read_text(encoding="utf-8") != index_text:
         INDEX_FILE.write_text(index_text, encoding="utf-8")
