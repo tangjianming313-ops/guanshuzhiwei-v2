@@ -18,9 +18,11 @@ function renderHistory(){
 function validateHistoryIndex(payload){
  if(!payload||!Array.isArray(payload.draws)||payload.count!==payload.draws.length||payload.draws.length<7798)throw Error('完整历史索引结构或期数异常');
  const rows=payload.draws,seen=new Set();let previous=0;
+ if(payload.firstIssue!==rows[0]?.issue||payload.latestIssue!==rows[rows.length-1]?.issue)throw Error('历史索引首末期号摘要不一致');
  rows.forEach((row,i)=>{
   const issue=String(row.issue||''),date=String(row.date||''),number=String(row.number||''),front4=String(row.front4||'');
-  if(!/^\d{7}$/.test(issue)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^[0-9]{5}$/.test(number)||front4!==number.slice(0,4))throw Error('历史索引第'+(i+1)+'条格式异常');
+  const parsedDate=new Date(date+'T00:00:00Z');
+  if(!/^\d{7}$/.test(issue)||!/^[0-9]{5}$/.test(number)||front4!==number.slice(0,4)||Number.isNaN(parsedDate.getTime())||parsedDate.toISOString().slice(0,10)!==date)throw Error('历史索引第'+(i+1)+'条格式异常');
   if(seen.has(issue)||Number(issue)<=previous)throw Error('历史索引期号重复或倒序：'+issue);
   seen.add(issue);previous=Number(issue);
  });
