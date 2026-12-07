@@ -147,8 +147,17 @@ function setStatus(msg,type){
  var e=get('s789Status');if(!e)return;
  e.textContent=msg;e.className='s789-status'+(type?' '+type:'');
 }
+function validRecordShape(x){
+ if(!x||!Number.isInteger(x.asOfIndex)||x.asOfIndex<1||x.asOfIndex>1000000)return false;
+ if(typeof x.baseLast!=='string'||!/^\d{4}$/.test(x.baseLast))return false;
+ if(!Array.isArray(x.counts)||!Array.isArray(x.poolBits)||(x.counts.length!==3&&x.counts.length!==10)||x.poolBits.length!==x.counts.length)return false;
+ if(!x.counts.every(function(n){return Number.isInteger(n)&&n>=0&&n<=ALL}))return false;
+ if(!x.poolBits.every(function(encoded){if(typeof encoded!=='string'||encoded.length!==1668)return false;try{return atob(encoded).length===1250}catch(_){return false}}))return false;
+ var ps=Array.isArray(x.pairs)?x.pairs:[x.pairA,x.pairB].filter(Boolean);
+ return ps.length>=1&&ps.length<=5&&ps.every(function(p){return typeof p==='string'&&/^\d\d$/.test(p)&&p[0]!==p[1]});
+}
 function saved(){
- try{var a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a.filter(function(x){var ps=x&&(Array.isArray(x.pairs)?x.pairs:[x.pairA,x.pairB].filter(Boolean));return x&&Number.isInteger(x.asOfIndex)&&x.asOfIndex>=0&&x.asOfIndex<=1000000&&Array.isArray(x.counts)&&(x.counts.length===3||x.counts.length===10)&&Array.isArray(x.poolBits)&&(x.poolBits.length===3||x.poolBits.length===10)&&Array.isArray(ps)&&ps.length>=1&&ps.length<=5&&ps.every(function(p){return typeof p==='string'&&/^\d\d$/.test(p)&&p[0]!==p[1]})}):[]}catch(_){return []}
+ try{var a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a.filter(validRecordShape):[]}catch(_){return []}
 }
 function store(array){localStorage.setItem(KEY,JSON.stringify(array))}
 function codeBits(arr){
@@ -183,7 +192,8 @@ function missReasons(record,code){
  return issues.length?issues.join('；'):'未覆盖（请核对快照）';
 }
 function verifyRecord(record){
- if(record.asOfIndex>=historyRows.length||historyRows[record.asOfIndex-1]!==record.baseLast)return null;
+ if(!validRecordShape(record)||record.asOfIndex>=historyRows.length||historyRows[record.asOfIndex-1]!==record.baseLast)return null;
+ if(record.baseFingerprint&&fingerprintRows(historyRows.slice(0,record.asOfIndex))!==record.baseFingerprint)return null;
  var act=historyRows[record.asOfIndex];
  var a=actualHits(record,act),hits=a.reduce(function(x,y){return x+y},0);
  return {actual:act,tiers:a,hits:hits,cost:record.counts.reduce(function(x,y){return x+y},0)*STAKE,prize:hits*PRIZE};
@@ -265,7 +275,7 @@ function savePick(){
   if(recordForIndex(historyRows.length))throw Error('本期已保存，不能覆盖原始记录。');
   if(!nowPools)preview();
   if(!nowPools)throw Error('请先计算号码池。');
-  var activeSets=selectedSetIndices.filter(function(i){return SETS[i].digits.every(function(v){return v.length>0})});if(!activeSets.length)throw Error('请至少完整填写一套万、千、百、十位号码。');var r={version:4,asOfIndex:historyRows.length,issue:currentIssue(),baseLast:historyRows[historyRows.length-1],pairs:p.slice(),pairA:p[0],pairB:p[1],selectedSetIndices:activeSets,setDigits:activeSets.map(function(i){return SETS[i].digits.slice()}),filters:currentFilterSettings(),transition6Enabled:transitionEnabled(),transition6Bans:transitionEnabled()?transitionBans(historyRows):null,counts:activeSets.map(function(i){return nowPools[i].length}),poolBits:activeSets.map(function(i){return codeBits(nowPools[i])}),createdAt:new Date().toISOString(),origin:'local',rule:'custom10-transition6-fivepairs-v4',stake:STAKE,prize:PRIZE};
+  var activeSets=selectedSetIndices.filter(function(i){return SETS[i].digits.every(function(v){return v.length>0})});if(!activeSets.length)throw Error('请至少完整填写一套万、千、百、十位号码。');var r={version:5,asOfIndex:historyRows.length,issue:currentIssue(),baseLast:historyRows[historyRows.length-1],baseFingerprint:fingerprintRows(historyRows),pairs:p.slice(),pairA:p[0],pairB:p[1],selectedSetIndices:activeSets,setDigits:activeSets.map(function(i){return SETS[i].digits.slice()}),filters:currentFilterSettings(),transition6Enabled:transitionEnabled(),transition6Bans:transitionEnabled()?transitionBans(historyRows):null,counts:activeSets.map(function(i){return nowPools[i].length}),poolBits:activeSets.map(function(i){return codeBits(nowPools[i])}),createdAt:new Date().toISOString(),origin:'local',rule:'custom10-transition6-fivepairs-v4',stake:STAKE,prize:PRIZE};
   var all=saved();all.push(r);store(all);recentRecords=all;
   updateInputs();renderRecords();
   setStatus('已保存本期 '+r.issue+'，对数 '+p.join('＋')+'；每套号码快照已记录在本机。','ok');
@@ -299,9 +309,9 @@ function renderRecords(){
 }
 function backtestRecorded(n){
  var start=Math.max(0,historyRows.length-n),rows=saved().filter(function(r){return r.asOfIndex>=start&&r.asOfIndex<historyRows.length&&r.origin==='local'}).sort(function(a,b){return a.asOfIndex-b.asOfIndex});
- var hitPeriods=0,tickets=0,cost=0,prize=0,maxMiss=0,maxHit=0,miss=0,hit=0,lastIndex=-100,distribution=[0,0,0,0],data=[];
+ var hitPeriods=0,tickets=0,cost=0,prize=0,maxMiss=0,maxHit=0,miss=0,hit=0,lastIndex=-100,distribution=Array(11).fill(0),verifiedCount=0,data=[];
  rows.forEach(function(r){
-  var v=verifyRecord(r);if(!v)return;
+  var v=verifyRecord(r);if(!v)return;verifiedCount++;
   if(r.asOfIndex!==lastIndex+1){miss=0;hit=0}
   if(v.hits){hit++;miss=0;hitPeriods++}else{miss++;hit=0}
   maxMiss=Math.max(maxMiss,miss);maxHit=Math.max(maxHit,hit);lastIndex=r.asOfIndex;
@@ -309,7 +319,7 @@ function backtestRecorded(n){
   data.push({index:r.asOfIndex,record:r,verify:v});
  });
  showResults('已保存记录回测 · 最近'+n+'期',[
-  ['有效记录',rows.length+' / '+n+'期'],['命中期数',hitPeriods+'期'],['中奖注数',tickets+'注'],['累计投入',strmoney(cost)],['模拟净收益',money(prize-cost)],['最长连错',maxMiss+'期']
+  ['有效记录',verifiedCount+' / '+n+'期'],['命中期数',hitPeriods+'期'],['中奖注数',tickets+'注'],['累计投入',strmoney(cost)],['模拟净收益',money(prize-cost)],['最长连错',maxMiss+'期']
  ],'记录范围内最长连续命中 '+maxHit+'期；命中0至10套分别 '+distribution.join(' / ')+' 期。未存档期不计入连中连错，连续期中间有空档会重置。'+(rows.length<n?' 未记录的'+(n-rows.length)+'期不能冒充真实回测。':''),
  data.slice(-40).reverse().map(function(x){return [escapeHTML(x.record.issue),escapeHTML(x.verify.actual),x.verify.tiers.join('/'),x.verify.hits+'注',money(x.verify.prize-x.verify.cost),x.verify.hits?'—':escapeHTML(missReasons(x.record,x.verify.actual))]}),['期号','开奖','10套','共中','净收益','未中原因']);
 }
@@ -459,6 +469,7 @@ async function runBacktest(){
  busy=true;get('s789RunBack').disabled=true;
  var n=Number(get('s789BackN').value),mode=get('s789BackMode').value;
  try{
+  if(!Number.isSafeInteger(n)||n<1||n>historyRows.length)throw Error('回测期数须为1至'+historyRows.length+'之间的整数。');
   get('s789BackStatus').textContent='开始回测…';
   if(mode==='recorded'){backtestRecorded(n)}else if(mode==='safe-random'){await backtestSafeRandom(n)}else{await backtestSimulation(n)}
   get('s789BackStatus').textContent='回测完成。';
