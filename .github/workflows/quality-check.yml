@@ -27,3 +27,25 @@ jobs:
           node --check transition6.js
       - name: Check Python sync script syntax
         run: python -m py_compile scripts/sync_p5_draws.py
+      - name: Install Chromium test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run static site
+        run: |
+          mkdir -p artifacts
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/guanshuzhiwei-http.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/ > /dev/null
+      - name: Run mobile and desktop browser smoke tests
+        run: node tests/browser-smoke.mjs
+      - name: Upload browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guanshuzhiwei-browser-screenshots
+          path: artifacts/
+          if-no-files-found: ignore
