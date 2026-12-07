@@ -357,6 +357,22 @@ function sumCountsForBase(base,selectedMask){
  base.forEach(function(e){if(e.pairMask&selectedMask)return;selectedSetIndices.forEach(function(j){if(e.tierMask&(1<<j))sizes[j]++})});
  return sizes;
 }
+function engineSelfTest(){
+ if(historyRows.length<20)throw Error('历史不足20期，不能执行引擎对照测试');
+ var cfg=readFilterSettings(),pairs=validPairInputsPresent()?validPairs():['05','16'],mask=3,end=historyRows.length,count=Math.min(12,end-10),checks=0,failures=[];
+ for(var k=0;k<count;k++){
+  var index=end-count+k,bans=transitionEnabled()?transitionBans(historyRows.slice(0,index)):null;
+  var recent=createRecentCounter(index,cfg.recentN),legacy=baseFor(index,bans,{recentCounts:recent}),legacySizes=sumCountsForPairs(legacy,pairs);
+  var fast=evaluatePeriod(index,bans,recent,cfg.recentN,pairs,null),legacyEligible=legacy.some(function(e){return e.n===Number(historyRows[index])})&&!hasAnySelectedPair(historyRows[index],pairs);
+  checks++;
+  if(JSON.stringify(legacySizes)!==JSON.stringify(fast.sizes)||legacyEligible!==fast.eligible)failures.push({index:index,mode:'normal'});
+  var safeLegacy=baseFor(index,bans,{ignoreRecent:true}),safeSizes=sumCountsForBase(safeLegacy,mask);
+  var safeFast=evaluatePeriod(index,bans,null,0,null,mask);
+  checks++;
+  if(JSON.stringify(safeSizes)!==JSON.stringify(safeFast.sizes)||safeLegacy.some(function(e){return e.n===Number(historyRows[index])})!==safeFast.eligible)failures.push({index:index,mode:'safe-random'});
+ }
+ return {periods:count,checks:checks,failures:failures};
+}
 function comboMasks(){
  var out=[];for(var i=0;i<5;i++)for(var j=i+1;j<5;j++)out.push({a:P[i],b:P[j],mask:(1<<i)|(1<<j)});
  return out;
@@ -596,7 +612,7 @@ function init(){
  get('s789Export').onclick=exportRecords;
  get('s789Import').onclick=function(){get('s789ImportFile').click()};
  get('s789ImportFile').onchange=function(){if(this.files&&this.files[0])importRecords(this.files[0]);this.value=''};
- window.Strategy789={onHistoryChange:onHistoryChange};
+ window.Strategy789={onHistoryChange:onHistoryChange,runEngineSelfTest:engineSelfTest};
  try{if(typeof history!=='undefined'&&Array.isArray(history))onHistoryChange(history,typeof autoMeta!=='undefined'?autoMeta:null)}catch(e){setStatus('等待网站历史数据：'+e.message,'error')}
 }
 
