@@ -1,0 +1,29 @@
+name: JavaScript and data pipeline checks
+
+on:
+  push:
+    branches: ["main", "engineering/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser JavaScript syntax
+        run: |
+          node --check app.js
+          node --check strategy789.js
+          node --check transition6.js
+      - name: Check Python sync script syntax
+        run: python -m py_compile scripts/sync_p5_draws.py
