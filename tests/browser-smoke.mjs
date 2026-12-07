@@ -16,7 +16,9 @@ try {
   }, { timeout: 30000 });
 
   const count = await page.locator('#overviewCount').innerText();
-  if (count !== '7,801') throw new Error('官方历史索引期数不正确：' + count);
+  if (count !== '7,801') throw new Error('历史索引期数不正确：' + count);
+  const strayEscape = await page.evaluate(() => document.body.innerText.includes(String.fromCharCode(92) + 'n'));
+  if (strayEscape) throw new Error('页面出现未处理的转义字符');
   const indexCheck = await page.evaluate(() => ({
     count: window.__GS_HISTORY_INDEX?.length,
     first: window.__GS_HISTORY_INDEX?.[0]?.issue,
