@@ -125,11 +125,15 @@ function baseFor(prior,precomputedBans,options){
  }
  return base;
 }
-function evaluatePeriod(index,bans,recentCounts,recentN,pairs,selectedPairMask){
- var cfg=currentFilterSettings(),tenRows=historyRows.slice(Math.max(0,index-10),index),ten=tenRows.map(function(s){return s.split('')});
- var activeMask=selectedSetIndices.reduce(function(mask,j){return mask|(1<<j)},0),sizes=Array(10).fill(0),actual=Number(historyRows[index]),eligible=false;
- for(var i=0;i<ALL;i++){
-  var e=info[i];if(!e||!filterEntry(e,cfg))continue;
+function buildFilteredCandidates(cfg){
+ var out=[];for(var i=0;i<ALL;i++){var e=info[i];if(e&&filterEntry(e,cfg))out.push(e)}return out;
+}
+function evaluatePeriod(index,bans,recentCounts,recentN,pairs,selectedPairMask,candidates,cfg){
+ cfg=cfg||currentFilterSettings();
+ var tenRows=historyRows.slice(Math.max(0,index-10),index),ten=tenRows.map(function(s){return s.split('')});
+ var activeMask=selectedSetIndices.reduce(function(mask,j){return mask|(1<<j)},0),sizes=Array(10).fill(0),actual=Number(historyRows[index]),eligible=false,scan=candidates||buildFilteredCandidates(cfg);
+ for(var i=0;i<scan.length;i++){
+  var e=scan[i];
   if(recentCounts&&recentN>0&&recentCounts[e.n]>0)continue;
   if(matchesEntryTransitionBan(e,bans))continue;
   var clash=false;
@@ -359,24 +363,24 @@ function sumCountsForBase(base,selectedMask){
 }
 function engineSelfTest(){
  if(historyRows.length<20)throw Error('历史不足20期，不能执行引擎对照测试');
- var cfg=readFilterSettings(),pairs=validPairInputsPresent()?validPairs():['05','16'],combos=comboMasks(),end=historyRows.length,count=Math.min(12,end-10),checks=0,failures=[];
+ var cfg=readFilterSettings(),candidates=buildFilteredCandidates(cfg),pairs=validPairInputsPresent()?validPairs():['05','16'],combos=comboMasks(),end=historyRows.length,count=Math.min(12,end-10),checks=0,failures=[];
  for(var k=0;k<count;k++){
   var index=end-count+k,bans=transitionEnabled()?transitionBans(historyRows.slice(0,index)):null;
   var recent=createRecentCounter(index,cfg.recentN),legacy=baseFor(index,bans,{recentCounts:recent}),legacySizes=sumCountsForPairs(legacy,pairs);
-  var fast=evaluatePeriod(index,bans,recent,cfg.recentN,pairs,null),legacyEligible=legacy.some(function(e){return e.n===Number(historyRows[index])})&&!hasAnySelectedPair(historyRows[index],pairs);
+  var fast=evaluatePeriod(index,bans,recent,cfg.recentN,pairs,null,candidates,cfg),legacyEligible=legacy.some(function(e){return e.n===Number(historyRows[index])})&&!hasAnySelectedPair(historyRows[index],pairs);
   checks++;
   if(JSON.stringify(legacySizes)!==JSON.stringify(fast.sizes)||legacyEligible!==fast.eligible)failures.push({index:index,mode:'normal'});
   var actualMask=bits(historyRows[index]),safePair=combos.find(function(pair){return !(pair.mask&actualMask)});
   if(!safePair)throw Error('自检期找不到事后安全对数组合');
   var safeLegacy=baseFor(index,bans,{ignoreRecent:true}),safeSizes=sumCountsForBase(safeLegacy,safePair.mask);
-  var safeFast=evaluatePeriod(index,bans,null,0,null,safePair.mask);
+  var safeFast=evaluatePeriod(index,bans,null,0,null,safePair.mask,candidates,cfg);
   checks++;
   if(JSON.stringify(safeSizes)!==JSON.stringify(safeFast.sizes)||safeLegacy.some(function(e){return e.n===Number(historyRows[index])})!==safeFast.eligible)failures.push({index:index,mode:'safe-random'});
  }
  return {periods:count,checks:checks,failures:failures};
 }
 function engineBenchmark(periods){
- var cfg=readFilterSettings(),pairs=validPairInputsPresent()?validPairs():['05','16'],end=historyRows.length,n=Math.max(1,Math.min(Number(periods)||200,end-10)),start=end-n;
+ var cfg=readFilterSettings(),candidates=buildFilteredCandidates(cfg),pairs=validPairInputsPresent()?validPairs():['05','16'],end=historyRows.length,n=Math.max(1,Math.min(Number(periods)||200,end-10)),start=end-n;
  var bans=buildTransitionBanTimeline(end),legacyCounts=createRecentCounter(start,cfg.recentN),legacyTotal=0,legacyEligible=0;
  var t0=performance.now();
  for(var i=start;i<end;i++){
@@ -388,7 +392,7 @@ function engineBenchmark(periods){
  var legacyMs=performance.now()-t0,fastCounts=createRecentCounter(start,cfg.recentN),fastTotal=0,fastEligible=0;
  t0=performance.now();
  for(var k=start;k<end;k++){
-  var result=evaluatePeriod(k,bans[k],fastCounts,cfg.recentN,pairs,null);
+  var result=evaluatePeriod(k,bans[k],fastCounts,cfg.recentN,pairs,null,candidates,cfg);
   for(var z=0;z<10;z++)fastTotal+=result.sizes[z];
   if(result.eligible)fastEligible++;
   slideRecentCounter(fastCounts,k,cfg.recentN);
@@ -402,9 +406,9 @@ function comboMasks(){
  return out;
 }
 async function backtestSimulation(n){
- var pairs=validPairs(),totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0,banTimeline=buildTransitionBanTimeline(end),recentN=currentFilterSettings().recentN,recentCounts=createRecentCounter(start,recentN);
+ var pairs=validPairs(),cfg=currentFilterSettings(),candidates=buildFilteredCandidates(cfg),recentN=cfg.recentN,totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0,banTimeline=buildTransitionBanTimeline(end),recentCounts=createRecentCounter(start,recentN);
  for(var i=start;i<end;i++){
-  var code=historyRows[i],e=info[Number(code)],evaluated=evaluatePeriod(i,banTimeline[i],recentCounts,recentN,pairs,null),sizes=evaluated.sizes,cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
+  var code=historyRows[i],e=info[Number(code)],evaluated=evaluatePeriod(i,banTimeline[i],recentCounts,recentN,pairs,null,candidates,cfg),sizes=evaluated.sizes,cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
   var wins=evaluated.eligible&&e?selectedSetIndices.reduce(function(a,j){return a+((e.tierMask&(1<<j))?1:0)},0):0;
   totalCost+=cost;totalHits+=wins;if(wins){hitPeriods++;miss=0}else{miss++;maxMiss=Math.max(maxMiss,miss)}
   for(var t=0;t<10;t++)averageSizes[t]+=sizes[t];
@@ -437,7 +441,7 @@ function safeRandom(seed){
 async function backtestSafeRandom(n){
  var seed=Number(get('s789RandomSeed').value);
  if(!Number.isSafeInteger(seed)||seed<1||seed>4294967295)throw Error('随机种子须在1—4294967295之间。');
- var random=safeRandom(seed),combos=comboMasks(),end=historyRows.length,start=Math.max(0,end-n),banTimeline=buildTransitionBanTimeline(end);
+ var random=safeRandom(seed),combos=comboMasks(),cfg=currentFilterSettings(),candidates=buildFilteredCandidates(cfg),end=historyRows.length,start=Math.max(0,end-n),banTimeline=buildTransitionBanTimeline(end);
  var totalCost=0,totalPrize=0,totalHits=0,totalHitPeriods=0,totalGroups=0,byTier=Array(10).fill(0),byTierGroups=Array(10).fill(0),distribution=Array(11).fill(0),missStreak=0,hitStreak=0,maxMiss=0,maxHit=0,maxMissStart=-1,maxMissEnd=-1,maxHitStart=-1,maxHitEnd=-1;
  var outcomeStats=Array.from({length:11},function(){return {periods:0,tickets:0,cost:0,prize:0}}),tierStats=Array.from({length:10},function(){return {periods:0,tickets:0,cost:0,prize:0}}),combinationStats=Array.from({length:1024},function(){return {periods:0,cost:0,prize:0}});
  var records=[];
@@ -446,7 +450,7 @@ async function backtestSafeRandom(n){
   var safe=combos.filter(function(p){return !(p.mask&actualPairMask)});
   if(!safe.length)throw Error('历史第'+(i+1)+'期找不到两组排不中的对数。');
   var chosen=safe[Math.floor(random()*safe.length)];
-  var evaluated=evaluatePeriod(i,banTimeline[i],null,0,null,chosen.mask),sizes=evaluated.sizes;
+  var evaluated=evaluatePeriod(i,banTimeline[i],null,0,null,chosen.mask,candidates,cfg),sizes=evaluated.sizes;
   var nGroups=sizes.reduce(function(a,b){return a+b},0),cost=nGroups*STAKE;
   var eligible=!!candidate&&evaluated.eligible;
   var tiers=Array.from({length:10},function(_,j){return eligible&&selectedSetIndices.indexOf(j)>=0&&(candidate.tierMask&(1<<j))?1:0});
