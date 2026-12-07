@@ -16,7 +16,17 @@ try {
   }, { timeout: 30000 });
 
   const count = await page.locator('#overviewCount').innerText();
-  if (!/^\d[\d,]*$/.test(count)) throw new Error('历史记录计数未正常显示：' + count);
+  if (count !== '7,801') throw new Error('官方历史索引期数不正确：' + count);
+  const indexCheck = await page.evaluate(() => ({
+    count: window.__GS_HISTORY_INDEX?.length,
+    first: window.__GS_HISTORY_INDEX?.[0]?.issue,
+    latest: window.__GS_HISTORY_INDEX?.at(-1)?.issue,
+    lastNumber: window.__GS_HISTORY_INDEX?.at(-1)?.number,
+    rows: window.__GS_HISTORY_SNAPSHOT?.length
+  }));
+  if (indexCheck.count !== 7801 || indexCheck.rows !== 7801 || indexCheck.first !== '2004001' || indexCheck.latest !== '2026326' || indexCheck.lastNumber !== '21529') {
+    throw new Error('完整历史期号索引核验失败：' + JSON.stringify(indexCheck));
+  }
   if (await page.locator('#s789PairGrid').count() !== 1) throw new Error('排码主面板缺失');
 
   if (!(await page.locator('#strategy789').evaluate(el => getComputedStyle(el).display === 'none'))) {
@@ -39,6 +49,38 @@ try {
     throw new Error('筛选复选框布局未应用预期样式：' + JSON.stringify({ patternCount, patternStyle }));
   }
   await page.screenshot({ path: 'artifacts/strategy-mobile.png', fullPage: true });
+
+  for (let pos = 0; pos < 4; pos++) {
+    await page.locator('.s789-position-input[data-set="0"][data-pos="' + pos + '"]').fill('0123456789');
+  }
+  await page.locator('#s789Digit0').selectOption('0');
+  await page.locator('#s789Digit1').selectOption('5');
+  await page.locator('#s789Digit2').selectOption('1');
+  await page.locator('#s789Digit3').selectOption('6');
+  await page.locator('#s789Preview').click();
+  await page.waitForFunction(() => document.querySelector('#s789Status')?.textContent?.includes('号码池'));
+  const parity = await page.evaluate(() => window.Strategy789.runEngineSelfTest());
+  if (parity.failures.length || parity.checks !== 24) throw new Error('优化回测引擎与原始算法不一致：' + JSON.stringify(parity));
+  console.log('Backtest engine parity:', JSON.stringify(parity));
+
+  await page.locator('#s789BackN').selectOption('30');
+  await page.locator('#s789BackMode').selectOption('simulation');
+  await page.locator('#s789RunBack').click();
+  await page.waitForFunction(() => document.querySelector('#s789BackStatus')?.textContent === '回测完成。', { timeout: 60000 });
+  if (!(await page.locator('#s789BackTitle').innerText()).includes('最近30期')) throw new Error('正常逐期回测没有生成结果');
+
+  await page.locator('#s789BackMode').selectOption('safe-random');
+  await page.locator('#s789RunBack').click();
+  await page.waitForFunction(() => document.querySelector('#s789BackStatus')?.textContent === '回测完成。', { timeout: 60000 });
+  if (!(await page.locator('#s789BackTitle').innerText()).includes('事后安全随机')) throw new Error('事后条件模拟没有生成结果');
+
+  const saveButton = page.locator('#s789Save');
+  await saveButton.click();
+  if (!(await page.locator('#s789RecordRows').innerText()).includes('待开奖')) throw new Error('本机记录保存失败');
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#s789Export').click();
+  const backup = await downloadPromise;
+  if (!backup.suggestedFilename().endsWith('.json')) throw new Error('记录备份导出失败');
 
   await page.locator('[data-page="backtest"]').click();
   if (!(await page.locator('#backtest').evaluate(el => el.classList.contains('active')))) {
