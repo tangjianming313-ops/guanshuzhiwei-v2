@@ -66,12 +66,16 @@ try {
   console.log('Backtest engine parity:', JSON.stringify(parity));
 
   await page.locator('[data-page="backtest"]').click();
-  await page.locator('#s789BackN').selectOption('30');
+  await page.locator('#s789BackN').selectOption('200');
   await page.locator('#s789BackMode').selectOption('simulation');
+  const benchmarkStart = await page.evaluate(() => performance.now());
   await page.locator('#s789RunBack').click();
   await page.waitForFunction(() => document.querySelector('#s789BackStatus')?.textContent === '回测完成。', { timeout: 60000 });
-  if (!(await page.locator('#s789BackTitle').innerText()).includes('最近30期')) throw new Error('正常逐期回测没有生成结果');
+  const benchmarkMs = await page.evaluate(start => performance.now() - start, benchmarkStart);
+  if (!(await page.locator('#s789BackTitle').innerText()).includes('最近200期')) throw new Error('正常逐期回测没有生成结果');
+  console.log('200-period simulation benchmark ms:', Math.round(benchmarkMs));
 
+  await page.locator('#s789BackN').selectOption('30');
   await page.locator('#s789BackMode').selectOption('safe-random');
   await page.locator('#s789RunBack').click();
   await page.waitForFunction(() => document.querySelector('#s789BackStatus')?.textContent === '回测完成。', { timeout: 60000 });
