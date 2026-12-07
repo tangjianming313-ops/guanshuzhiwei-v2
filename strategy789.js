@@ -359,15 +359,17 @@ function sumCountsForBase(base,selectedMask){
 }
 function engineSelfTest(){
  if(historyRows.length<20)throw Error('历史不足20期，不能执行引擎对照测试');
- var cfg=readFilterSettings(),pairs=validPairInputsPresent()?validPairs():['05','16'],mask=3,end=historyRows.length,count=Math.min(12,end-10),checks=0,failures=[];
+ var cfg=readFilterSettings(),pairs=validPairInputsPresent()?validPairs():['05','16'],combos=comboMasks(),end=historyRows.length,count=Math.min(12,end-10),checks=0,failures=[];
  for(var k=0;k<count;k++){
   var index=end-count+k,bans=transitionEnabled()?transitionBans(historyRows.slice(0,index)):null;
   var recent=createRecentCounter(index,cfg.recentN),legacy=baseFor(index,bans,{recentCounts:recent}),legacySizes=sumCountsForPairs(legacy,pairs);
   var fast=evaluatePeriod(index,bans,recent,cfg.recentN,pairs,null),legacyEligible=legacy.some(function(e){return e.n===Number(historyRows[index])})&&!hasAnySelectedPair(historyRows[index],pairs);
   checks++;
   if(JSON.stringify(legacySizes)!==JSON.stringify(fast.sizes)||legacyEligible!==fast.eligible)failures.push({index:index,mode:'normal'});
-  var safeLegacy=baseFor(index,bans,{ignoreRecent:true}),safeSizes=sumCountsForBase(safeLegacy,mask);
-  var safeFast=evaluatePeriod(index,bans,null,0,null,mask);
+  var actualMask=bits(historyRows[index]),safePair=combos.find(function(pair){return !(pair.mask&actualMask)});
+  if(!safePair)throw Error('自检期找不到事后安全对数组合');
+  var safeLegacy=baseFor(index,bans,{ignoreRecent:true}),safeSizes=sumCountsForBase(safeLegacy,safePair.mask);
+  var safeFast=evaluatePeriod(index,bans,null,0,null,safePair.mask);
   checks++;
   if(JSON.stringify(safeSizes)!==JSON.stringify(safeFast.sizes)||safeLegacy.some(function(e){return e.n===Number(historyRows[index])})!==safeFast.eligible)failures.push({index:index,mode:'safe-random'});
  }
