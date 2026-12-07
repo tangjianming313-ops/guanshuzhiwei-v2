@@ -26,11 +26,7 @@ function currentFilterSettings(){
  try{return readFilterSettings()}catch(_){return DEFAULT_FILTERS}
 }
 function filterEntry(e,cfg){
- var a=e.d,sum=a.reduce(function(x,y){return x+y},0);
- if(sum<cfg.sumMin||sum>cfg.sumMax)return false;
- var odd=a.map(function(v){return v%2?'1':'0'}).join('');
- var big=a.map(function(v){return v>=5?'1':'0'}).join('');
- return cfg.odd.indexOf(odd)<0&&cfg.big.indexOf(big)<0;
+ return e.sum>=cfg.sumMin&&e.sum<=cfg.sumMax&&cfg.odd.indexOf(e.oddPattern)<0&&cfg.big.indexOf(e.bigPattern)<0;
 }
 function buildPatternControls(){
  var oddRoot=get('s789OddPatterns'),bigRoot=get('s789BigPatterns');
@@ -82,7 +78,7 @@ function initNumbers(){
   if(f==='3,1'||f==='4'||f==='2,2')continue;
   if((a[1]===a[0]+1&&a[2]===a[1]+1)||(a[2]===a[1]+1&&a[3]===a[2]+1))continue;
   if((a[1]===a[0]-1&&a[2]===a[1]-1)||(a[2]===a[1]-1&&a[3]===a[2]-1))continue;
-  info[i]={n:i,s:s,d:a,pairMask:bits(s),tierMask:0};
+  info[i]={n:i,s:s,d:a,sum:a[0]+a[1]+a[2]+a[3],oddPattern:a.map(function(v){return v%2?'1':'0'}).join(''),bigPattern:a.map(function(v){return v>=5?'1':'0'}).join(''),pairValues:T6_PAIRS.map(function(pair){return s[pair[0]]+s[pair[1]]}),pairMask:bits(s),tierMask:0};
  }
  refreshSetMasks();
 }
@@ -90,6 +86,7 @@ var T6_PAIRS=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]],T6_KEY='gszw-s789-transition6
 function transitionEnabled(){var el=get('s789Transition6Enabled');if(el)return !!el.checked;try{var v=localStorage.getItem(T6_KEY);return v===null?true:v==='1'}catch(_){return true}}
 function transitionBans(prior){if(!prior||prior.length<2)return null;var out=[];T6_PAIRS.forEach(function(pair){var counts=new Uint32Array(100),state=Number(prior[prior.length-1][pair[0]]+prior[prior.length-1][pair[1]]);for(var i=1;i<prior.length;i++)if(Number(prior[i-1][pair[0]]+prior[i-1][pair[1]])===state)counts[Number(prior[i][pair[0]]+prior[i][pair[1]])]++;var low=0;for(var k=1;k<100;k++)if(counts[k]<counts[low])low=k;out.push(String(low).padStart(2,'0'))});return out}
 function matchesTransitionBan(code,bans){return !!bans&&T6_PAIRS.some(function(pair,i){return code[pair[0]]+code[pair[1]]===bans[i]})}
+function matchesEntryTransitionBan(entry,bans){return !!bans&&entry.pairValues.some(function(value,i){return value===bans[i]})}
 function buildTransitionBanTimeline(end){
  var timeline=new Array(end),enabled=transitionEnabled();
  if(!enabled)return timeline;
@@ -121,7 +118,7 @@ function baseFor(prior,precomputedBans){
  var ten=tenRows.map(function(s){return s.split('')}),recent750=recentN>0?new Set(recentRows):new Set();
  var bans=arguments.length>1?precomputedBans:(transitionEnabled()?transitionBans(prior):null),base=[];
  for(var i=0;i<ALL;i++){
-  var e=info[i];if(!e||!filterEntry(e,cfg)||recent750.has(e.s)||matchesTransitionBan(e.s,bans))continue;
+  var e=info[i];if(!e||!filterEntry(e,cfg)||recent750.has(e.s)||matchesEntryTransitionBan(e,bans))continue;
   var clash=ten.some(function(a){var matched=0;for(var j=0;j<4;j++){if(a[j]===e.s[j])matched++}return matched>=3});
   if(!clash)base.push(e);
  }
