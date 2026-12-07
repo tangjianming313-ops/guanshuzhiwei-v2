@@ -1,7 +1,7 @@
 /* 观数知微 | 十套自主位置排码与真实记录回测 | 共享筛选规则 */
 (function(){
 'use strict';
-var ROOT='strategy789',KEY='gszw-strategy789-picks-v1',SET_KEY='gszw-strategy789-custom-sets-v1';
+var ROOT='strategy789',KEY='gszw-strategy789-picks-v1',SET_KEY='gszw-strategy789-custom-sets-v1',historyFingerprint='';
 var SETS=Array.from({length:10},function(_,i){return {id:String(i+1),name:'第'+(i+1)+'套',digits:['','','','']};});
 var selectedSetIndices=SETS.map(function(_,i){return i;});
 function loadCustomSets(){try{var x=JSON.parse(localStorage.getItem(SET_KEY)||'null');if(Array.isArray(x)&&x.length===10)x.forEach(function(v,i){if(v&&Array.isArray(v.digits)&&v.digits.length===4)SETS[i].digits=v.digits.map(function(s){return String(s||'').replace(/[^0-9]/g,'').split('').filter(function(c,j,a){return a.indexOf(c)===j}).join('')})})}catch(_){ }selectedSetIndices=SETS.map(function(s,i){return s.digits.every(function(v){return v.length>0})?i:-1}).filter(function(i){return i>=0})}
@@ -104,7 +104,7 @@ function baseFor(prior){
 function hasAnySelectedPair(code,pairs){return pairs.some(function(pair){return code.indexOf(pair[0])!==-1&&code.indexOf(pair[1])!==-1})}
 function applyPairs(base,pairs){var out=Array.from({length:10},function(){return []});base.forEach(function(e){if(hasAnySelectedPair(e.s,pairs))return;for(var j=0;j<10;j++)if(e.tierMask&(1<<j))out[j].push(e.n)});return out;}
 function baseCurrent(){
- var key=historyRows.length+'|'+historyRows.slice(-10).join(',')+'|'+JSON.stringify(currentFilterSettings())+'|t6:'+Number(transitionEnabled());
+ var key=historyRows.length+'|'+historyFingerprint+'|'+JSON.stringify(currentFilterSettings())+'|t6:'+Number(transitionEnabled());
  if(key!==nowBaseKey){nowBase=baseFor(historyRows);nowBaseKey=key;}
  return nowBase;
 }
@@ -122,7 +122,7 @@ function setStatus(msg,type){
  e.textContent=msg;e.className='s789-status'+(type?' '+type:'');
 }
 function saved(){
- try{var a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a.filter(function(x){var ps=x&&(Array.isArray(x.pairs)?x.pairs:[x.pairA,x.pairB].filter(Boolean));return x&&Number.isInteger(x.asOfIndex)&&x.asOfIndex>=0&&x.asOfIndex<=1000000&&Array.isArray(x.counts)&&(x.counts.length===3||x.counts.length===10)&&Array.isArray(x.poolBits)&&(x.poolBits.length===3||x.poolBits.length===10)&&Array.isArray(ps)&&ps.length>=1&&ps.length<=5&&ps.every(function(p){return typeof p==='string'&&/^\\d\\d$/.test(p)&&p[0]!==p[1]})}):[]}catch(_){return []}
+ try{var a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a.filter(function(x){var ps=x&&(Array.isArray(x.pairs)?x.pairs:[x.pairA,x.pairB].filter(Boolean));return x&&Number.isInteger(x.asOfIndex)&&x.asOfIndex>=0&&x.asOfIndex<=1000000&&Array.isArray(x.counts)&&(x.counts.length===3||x.counts.length===10)&&Array.isArray(x.poolBits)&&(x.poolBits.length===3||x.poolBits.length===10)&&Array.isArray(ps)&&ps.length>=1&&ps.length<=5&&ps.every(function(p){return typeof p==='string'&&/^\d\d$/.test(p)&&p[0]!==p[1]})}):[]}catch(_){return []}
 }
 function store(array){localStorage.setItem(KEY,JSON.stringify(array))}
 function codeBits(arr){
@@ -458,11 +458,19 @@ function importRecords(file){
   }catch(e){setStatus('导入失败：'+e.message,'error')}
  };fr.readAsText(file);
 }
+function fingerprintRows(rows){
+ var h=2166136261;
+ for(var i=0;i<rows.length;i++){
+  var s=String(rows[i]);
+  for(var j=0;j<s.length;j++)h=Math.imul(h^s.charCodeAt(j),16777619);
+ }
+ return (h>>>0).toString(16);
+}
 function onHistoryChange(hist,meta){
  if(!Array.isArray(hist)||hist.length<20)return;
- var key=hist.length+'|'+hist.slice(-10).join('/');
+ var fingerprint=fingerprintRows(hist),key=hist.length+'|'+fingerprint;
  if(ready&&key===lastHistoryKey){metadata=meta||metadata;get('s789Issue').textContent=currentIssue();return;}
- lastHistoryKey=key;historyRows=hist.slice();metadata=meta||null;window.__GS_HISTORY_SNAPSHOT=historyRows.slice();nowBaseKey='';ready=true;recentRecords=saved();if(window.ExperimentalFourth&&window.ExperimentalFourth.onHistoryChange)window.ExperimentalFourth.onHistoryChange(historyRows);
+ lastHistoryKey=key;historyFingerprint=fingerprint;historyRows=hist.slice();metadata=meta||null;window.__GS_HISTORY_SNAPSHOT=historyRows.slice();nowBaseKey='';ready=true;recentRecords=saved();if(window.ExperimentalFourth&&window.ExperimentalFourth.onHistoryChange)window.ExperimentalFourth.onHistoryChange(historyRows);
  updateInputs();renderRecords();
 }
 function init(){
