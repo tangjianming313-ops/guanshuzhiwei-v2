@@ -27,6 +27,17 @@ try {
     throw new Error('排码页面无法显示');
   }
   if (await page.locator('.page.active').count() !== 1) throw new Error('主导航必须且只能显示一个页面');
+  const patternCount = await page.locator('.s789-pattern-option').count();
+  const patternStyle = await page.locator('.s789-pattern-option').first().evaluate(el => ({
+    labelDisplay: getComputedStyle(el).display,
+    checkboxWidth: getComputedStyle(el.querySelector('input')).width,
+    checkboxHeight: getComputedStyle(el.querySelector('input')).height,
+    stylesheet: document.querySelector('link[href*="strategy789.css"]')?.getAttribute('href')
+  }));
+  console.log('Filter controls:', JSON.stringify({ patternCount, patternStyle }));
+  if (patternCount !== 32 || patternStyle.labelDisplay !== 'flex' || patternStyle.checkboxWidth !== '16px' || patternStyle.checkboxHeight !== '16px') {
+    throw new Error('筛选复选框布局未应用预期样式：' + JSON.stringify({ patternCount, patternStyle }));
+  }
   await page.screenshot({ path: 'artifacts/strategy-mobile.png', fullPage: true });
 
   await page.locator('[data-page="backtest"]').click();
