@@ -241,6 +241,7 @@ function validPairs(){
 function preview(){
  try{
   if(!historyRows.length)throw Error('历史数据尚未加载。');
+  readFilterSettings();
   var pairs=validPairs();nowPools=applyPairs(baseCurrent(),pairs);
   var total=0,union=new Set();
   nowPools.forEach(function(p,j){var result=get('s789SetResult'+j);if(result)result.textContent=nfmt(p.length)+'组符合规则';if(selectedSetIndices.indexOf(j)>=0){total+=p.length;p.forEach(function(x){union.add(x)})}});
@@ -491,6 +492,7 @@ async function runBacktest(){
  var n=Number(get('s789BackN').value),mode=get('s789BackMode').value;
  try{
   if(!Number.isSafeInteger(n)||n<1||n>historyRows.length)throw Error('回测期数须为1至'+historyRows.length+'之间的整数。');
+  readFilterSettings();
   get('s789BackStatus').textContent='开始回测…';
   if(mode==='recorded'){backtestRecorded(n)}else if(mode==='safe-random'){await backtestSafeRandom(n)}else{await backtestSimulation(n)}
   get('s789BackStatus').textContent='回测完成。';
