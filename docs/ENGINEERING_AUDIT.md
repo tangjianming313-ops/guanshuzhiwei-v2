@@ -1,0 +1,67 @@
+# V2 Engineering Audit
+
+Date: 2026-12-07
+Target: `tangjianming313-ops/guanshuzhiwei-v2`
+Baseline: `main` at the time this branch was created.
+Branch: `engineering/v2-audit-20261207`
+
+## Scope and safety
+
+This branch is isolated from `main`. No production Pages files have been changed by this audit. The original V1 repository is outside the scope of this branch and must remain untouched.
+
+The "100x faster" target is a benchmark objective, not a claim. Establish repeatable baseline timings before optimizing. Correctness and identical output take priority over speed.
+
+## Confirmed findings
+
+1. **Saved-record validation uses an over-escaped digit regex.** In `strategy789.js`, `saved()` validates pair strings with `/^\\\\d\\\\d$/` in the source. This matches literal backslash/d sequences rather than two digits. Newly saved records can therefore be filtered out on the next read. Since `savePick()` starts from `saved()`, subsequent saves can overwrite the logical record list with only the newest accepted record.
+2. **Latest full-number display has an over-escaped regex.** In `app.js`, the `overviewLatest` check uses `/^\\\\d{5}$/`; valid five-digit results fail this check and the UI falls back to the last four-digit history value.
+3. **Backtests repeatedly rebuild expensive state.** `backtestSimulation()` and `backtestSafeRandom()` call `baseFor(historyRows.slice(0, i))` for every period. `baseFor()` rescans the 10,000-number universe and recomputes six transition-frequency tables from the full training prefix. This is avoidable repeated work and is the primary performance target.
+4. **History change detection is not content-safe.** `onHistoryChange()` uses only history length and the last ten values as its identity key. A correction or replacement earlier in the history with an unchanged length and tail is ignored, leaving the in-memory history and derived results stale. `baseCurrent()` uses a similarly incomplete cache key even though recent-window exclusion depends on the full recent window.
+5. **Transition analysis duplicates work.** `transition6.js` recalculates all six 100-state transition histograms for each of the last 200 test periods, and the strategy backtest separately repeats related work.
+6. **The HTML contains a malformed-looking opening fragment** at the end of the current-selection action row (`<div ` followed by another `<div>`). This needs browser-parser validation and correction in a dedicated markup pass.
+7. **Data sync validation is incomplete for conflicting duplicate issue IDs.** The Python sync script rejects duplicate issue IDs in the upstream CSV, but the browser merge path sorts `draws` and silently skips already-seen issue IDs without detecting conflicting payloads. The browser should reject duplicates and conflicting same-issue results.
+8. **Period labels are inferred arithmetically.** `currentIssue()` and `historyIssueAt()` infer issue IDs by incrementing/decrementing sequence numbers from the latest known issue. This can produce false labels when the official issue calendar has skipped dates or a year boundary. Exact issue labels require a verified issue-to-history mapping; otherwise display an unverified ordinal label.
+
+## Data snapshot observations
+
+- The baseline file has 7,798 valid four-digit records.
+- It contains 9 non-record lines, which the loader currently discards.
+- Leading-zero records are present and must remain strings.
+- Duplicate four-digit results are present and must be preserved; these are not necessarily duplicate issue records.
+- The repository currently describes the 7,798-row count as an export count and explicitly says it has not yet been reconciled with the separate mobile count. Do not relabel it as verified complete history without reconciliation.
+
+## Correctness rules for the refactor
+
+- Treat every draw as a string, preserve leading zeros, preserve source order and repeated results.
+- Validate issue IDs independently from result values. A repeated four-digit result is allowed; a repeated issue ID is not.
+- Keep the 10,000-number universe exactly `0000` through `9999`.
+- Preserve the exact semantics and ordering of all filters; compare old and new engines over the full 10,000-number universe and multiple history windows.
+- For backtests, only use information available before the tested draw. Never let future results affect historical filtering.
+- A missing saved period is not a miss and must not be fabricated into a real recorded backtest.
+- Imported local-storage records are untrusted input. Validate array lengths, bitset byte length (1,250 bytes before Base64), counts, pair formats, index bounds, and dataset identity before accepting them.
+- If local storage is unavailable, full, malformed, or quota-exceeded, preserve the previous value and surface an explicit error rather than silently discarding records.
+
+## Performance plan
+
+1. Establish deterministic benchmark cases for 200, 750, 1,500, and 3,000 periods on the 7,798-row baseline.
+2. Separate immutable 10,000-number metadata from per-period state.
+3. Replace repeated full-history transition scans with incremental transition histograms (six position pairs × 100 states × 100 next states), with exact rollback/forward semantics for rolling prefixes.
+4. Precompute candidate features (sum, odd mask, big mask, pair mask, position-pair indices, tier mask) once.
+5. Apply filters using typed arrays / bitsets and avoid repeated string allocation, nested callbacks, and per-period `Set` creation where equivalent bit operations are possible.
+6. Reuse preallocated buffers for backtest summaries and yield to the UI in bounded chunks or use a Web Worker for long runs.
+7. Benchmark before/after on the same device/browser where possible; report median and p95, memory, and exact output equivalence. Do not claim 100x unless measured.
+
+## Boundary and regression test matrix
+
+- Empty/short history; exactly 1, 9, 10, 11, 199, 200, 201, 750, 751, and 7,798 rows.
+- Every valid four-digit string including `0000`, `0001`, `0999`, `9999`; invalid whitespace, 3/5 digits, non-ASCII digits, nulls.
+- Repeated results, repeated issue IDs, out-of-order issue IDs, missing issue numbers, year transition, source correction, source rollback, duplicate conflicting auto rows.
+- Recent exclusion values 0, 1, 750, greater than history length, 10,000, negative, fractional, NaN, and malformed persisted values.
+- Sum bounds 0–0, 0–36, 36–36, inverted, fractional, missing, and out of range.
+- All 16 odd/even patterns and all 16 big/small patterns; all-zero/all-one selections.
+- Pair inputs: none, one, five, duplicate reversed pair, identical digits, incomplete pair, malformed values.
+- Position digit inputs: empty, one digit, all ten digits, duplicate digits, invalid characters, overlong strings, and partial four-position sets.
+- Transition states with zero counts, ties, single observations, and multiple ties; verify tie-break semantics.
+- Storage: missing, malformed JSON, wrong schema version, corrupted Base64, truncated bitset, duplicate index, stale dataset, quota failure, private browsing.
+- Backtest: zero periods, period greater than history, missing saved periods, non-contiguous saved periods, multiple tier hits in one draw, and exact payout/stake boundaries.
+- Mobile viewport, keyboard overlays, slow network, offline after first load, repeated refresh, and stale cache.
