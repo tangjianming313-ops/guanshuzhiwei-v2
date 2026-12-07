@@ -25,7 +25,7 @@ The "100x faster" target is a benchmark objective, not a claim. Establish repeat
 ## Data snapshot observations
 
 - The baseline file has 7,798 valid four-digit records.
-- It contains 9 non-record lines, which the loader currently discards.
+- It contains 9 descriptive header lines (title, source, counts, and update metadata), which the loader currently discards before validating the 7,798 numeric rows.
 - Leading-zero records are present and must remain strings.
 - Duplicate four-digit results are present and must be preserved; these are not necessarily duplicate issue records.
 - The repository currently describes the 7,798-row count as an export count and explicitly says it has not yet been reconciled with the separate mobile count. Do not relabel it as verified complete history without reconciliation.
@@ -65,3 +65,12 @@ The "100x faster" target is a benchmark objective, not a claim. Establish repeat
 - Storage: missing, malformed JSON, wrong schema version, corrupted Base64, truncated bitset, duplicate index, stale dataset, quota failure, private browsing.
 - Backtest: zero periods, period greater than history, missing saved periods, non-contiguous saved periods, multiple tier hits in one draw, and exact payout/stake boundaries.
 - Mobile viewport, keyboard overlays, slow network, offline after first load, repeated refresh, and stale cache.
+
+## Changes already applied on the isolated branch
+
+- Corrected the escaped digit regex used by saved-record validation, so two-digit pair strings such as `05` are recognized as intended. This prevents the read path from rejecting every otherwise-valid saved record.
+- Corrected the latest five-digit result regex in the overview.
+- Added a full-history content fingerprint to history-change detection and the current-base cache key. A correction earlier in the same-length history can now invalidate derived state instead of being missed because the final ten values stayed unchanged.
+- Removed the stray incomplete `<div` fragment in the selection-action markup.
+- These changes are committed only to `engineering/v2-audit-20261207`; the GitHub Pages workflow deploys from `main`, so the live V2 site remains unchanged until a reviewed merge.
+- No performance multiplier has been claimed. Benchmarking and the incremental backtest engine remain outstanding.
