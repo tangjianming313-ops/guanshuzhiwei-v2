@@ -110,19 +110,31 @@ function buildTransitionBanTimeline(end){
  }
  return timeline;
 }
-function baseFor(prior,precomputedBans){
- var isIndex=typeof prior==='number',length=isIndex?prior:prior.length,cfg=currentFilterSettings();
+function baseFor(prior,precomputedBans,options){
+ var isIndex=typeof prior==='number',length=isIndex?prior:prior.length,cfg=currentFilterSettings(),opts=options||{};
  var tenRows=isIndex?historyRows.slice(Math.max(0,length-10),length):prior.slice(-10);
- var recentN=arguments.length>2&&arguments[2]&&arguments[2].ignoreRecent===true?0:(Number.isInteger(cfg.recentN)?cfg.recentN:750);
- var recentRows=recentN>0?(isIndex?historyRows.slice(Math.max(0,length-recentN),length):prior.slice(-recentN)):[];
- var ten=tenRows.map(function(s){return s.split('')}),recent750=recentN>0?new Set(recentRows):new Set();
+ var recentN=opts.ignoreRecent?0:(Number.isInteger(cfg.recentN)?cfg.recentN:750);
+ var recentCounts=opts.recentCounts instanceof Uint16Array?opts.recentCounts:null;
+ var recentRows=!recentCounts&&recentN>0?(isIndex?historyRows.slice(Math.max(0,length-recentN),length):prior.slice(-recentN)):[];
+ var ten=tenRows.map(function(s){return s.split('')}),recentSet=recentRows.length?new Set(recentRows):null;
  var bans=arguments.length>1?precomputedBans:(transitionEnabled()?transitionBans(prior):null),base=[];
  for(var i=0;i<ALL;i++){
-  var e=info[i];if(!e||!filterEntry(e,cfg)||recent750.has(e.s)||matchesEntryTransitionBan(e,bans))continue;
+  var e=info[i];if(!e||!filterEntry(e,cfg)||(recentCounts?recentCounts[e.n]>0:(recentSet&&recentSet.has(e.s)))||matchesEntryTransitionBan(e,bans))continue;
   var clash=ten.some(function(a){var matched=0;for(var j=0;j<4;j++){if(a[j]===e.s[j])matched++}return matched>=3});
   if(!clash)base.push(e);
  }
  return base;
+}
+function createRecentCounter(endIndex,recentN){
+ var counts=new Uint16Array(ALL),from=Math.max(0,endIndex-recentN);
+ for(var i=from;i<endIndex;i++)counts[Number(historyRows[i])]++;
+ return counts;
+}
+function slideRecentCounter(counts,index,recentN){
+ if(recentN<=0)return;
+ counts[Number(historyRows[index])]++;
+ var remove=index-recentN;
+ if(remove>=0){var n=Number(historyRows[remove]);if(counts[n]>0)counts[n]--;}
 }
 function hasAnySelectedPair(code,pairs){return pairs.some(function(pair){return code.indexOf(pair[0])!==-1&&code.indexOf(pair[1])!==-1})}
 function applyPairs(base,pairs){var out=Array.from({length:10},function(){return []});base.forEach(function(e){if(hasAnySelectedPair(e.s,pairs))return;for(var j=0;j<10;j++)if(e.tierMask&(1<<j))out[j].push(e.n)});return out;}
@@ -331,13 +343,14 @@ function comboMasks(){
  return out;
 }
 async function backtestSimulation(n){
- var pairs=validPairs(),totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0,banTimeline=buildTransitionBanTimeline(end);
+ var pairs=validPairs(),totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0,banTimeline=buildTransitionBanTimeline(end),recentN=currentFilterSettings().recentN,recentCounts=createRecentCounter(start,recentN);
  for(var i=start;i<end;i++){
-  var b=baseFor(i,banTimeline[i]),code=historyRows[i],e=info[Number(code)],sizes=sumCountsForPairs(b,pairs),cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
+  var b=baseFor(i,banTimeline[i],{recentCounts:recentCounts}),code=historyRows[i],e=info[Number(code)],sizes=sumCountsForPairs(b,pairs),cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
   var eligible=!!e&&b.some(function(x){return x.n===Number(code)})&&!hasAnySelectedPair(code,pairs),wins=eligible?selectedSetIndices.reduce(function(a,j){return a+((e.tierMask&(1<<j))?1:0)},0):0;
   totalCost+=cost;totalHits+=wins;if(wins){hitPeriods++;miss=0}else{miss++;maxMiss=Math.max(maxMiss,miss)}
   for(var t=0;t<10;t++)averageSizes[t]+=sizes[t];
   if(i>=end-30)rows.push([historyIssueAt(i),escapeHTML(code),wins+'注',nfmt(sizes.reduce(function(a,x){return a+x},0)),strmoney(cost)]);
+  slideRecentCounter(recentCounts,i,recentN);
   if((i-start)%5===0){get('s789BackStatus').textContent='按当前'+pairs.length+'组对数逐期回测：'+(i-start+1)+'/'+(end-start)+'期';await new Promise(function(done){setTimeout(done,0)})}
  }
  var period=end-start,prize=totalHits*PRIZE;
@@ -461,9 +474,20 @@ function showResults(title,metrics,foot,rows,headers){
  get('s789BackNote').textContent=foot;
  get('s789BackTable').innerHTML='<thead><tr>'+headers.map(function(h){return '<th>'+escapeHTML(h)+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(row){return '<tr>'+row.map(function(v){return '<td class="s789-tabular">'+v+'</td>'}).join('')+'</tr>'}).join('')+'</tbody>';
 }
-async function runBacktest(){
+async function setBacktestControlLock(locked){
+ var root=get(ROOT);if(!root)return;
+ if(locked){
+  if(backtestControlStates.length)return;
+  root.querySelectorAll('input,select,textarea,button').forEach(function(el){backtestControlStates.push([el,el.disabled]);el.disabled=true});
+ }else{
+  backtestControlStates.forEach(function(entry){entry[0].disabled=entry[1]});
+  backtestControlStates=[];
+ }
+}
+var backtestControlStates=[];
+function runBacktest(){
  if(busy)return;
- busy=true;get('s789RunBack').disabled=true;
+ busy=true;setBacktestControlLock(true);
  var n=Number(get('s789BackN').value),mode=get('s789BackMode').value;
  try{
   if(!Number.isSafeInteger(n)||n<1||n>historyRows.length)throw Error('回测期数须为1至'+historyRows.length+'之间的整数。');
@@ -471,7 +495,7 @@ async function runBacktest(){
   if(mode==='recorded'){backtestRecorded(n)}else if(mode==='safe-random'){await backtestSafeRandom(n)}else{await backtestSimulation(n)}
   get('s789BackStatus').textContent='回测完成。';
  }catch(e){get('s789BackStatus').textContent='回测失败：'+e.message}
- finally{busy=false;get('s789RunBack').disabled=false}
+ finally{setBacktestControlLock(false);busy=false;get('s789RunBack').disabled=false}
 }
 function exportRecords(){
  var rows=saved(),payload={app:'观数知微',strategy:'custom-10-sets-shared-filter',exportedAt:new Date().toISOString(),records:rows};
