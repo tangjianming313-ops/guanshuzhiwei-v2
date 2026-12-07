@@ -114,8 +114,11 @@ function buildTransitionBanTimeline(end){
  return timeline;
 }
 function baseFor(prior,precomputedBans){
- var ten=prior.slice(-10).map(function(s){return s.split('')}),cfg=currentFilterSettings();
- var recentN=Number.isInteger(cfg.recentN)?cfg.recentN:750;var recent750=recentN>0?new Set(prior.slice(-recentN)):new Set();
+ var isIndex=typeof prior==='number',length=isIndex?prior:prior.length,cfg=currentFilterSettings();
+ var tenRows=isIndex?historyRows.slice(Math.max(0,length-10),length):prior.slice(-10);
+ var recentN=Number.isInteger(cfg.recentN)?cfg.recentN:750;
+ var recentRows=recentN>0?(isIndex?historyRows.slice(Math.max(0,length-recentN),length):prior.slice(-recentN)):[];
+ var ten=tenRows.map(function(s){return s.split('')}),recent750=recentN>0?new Set(recentRows):new Set();
  var bans=arguments.length>1?precomputedBans:(transitionEnabled()?transitionBans(prior):null),base=[];
  for(var i=0;i<ALL;i++){
   var e=info[i];if(!e||!filterEntry(e,cfg)||recent750.has(e.s)||matchesTransitionBan(e.s,bans))continue;
@@ -323,7 +326,7 @@ function comboMasks(){
 async function backtestSimulation(n){
  var pairs=validPairs(),totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0,banTimeline=buildTransitionBanTimeline(end);
  for(var i=start;i<end;i++){
-  var b=baseFor(historyRows.slice(0,i),banTimeline[i]),code=historyRows[i],e=info[Number(code)],sizes=sumCountsForPairs(b,pairs),cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
+  var b=baseFor(i,banTimeline[i]),code=historyRows[i],e=info[Number(code)],sizes=sumCountsForPairs(b,pairs),cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
   var eligible=!!e&&b.some(function(x){return x.n===Number(code)})&&!hasAnySelectedPair(code,pairs),wins=eligible?selectedSetIndices.reduce(function(a,j){return a+((e.tierMask&(1<<j))?1:0)},0):0;
   totalCost+=cost;totalHits+=wins;if(wins){hitPeriods++;miss=0}else{miss++;maxMiss=Math.max(maxMiss,miss)}
   for(var t=0;t<10;t++)averageSizes[t]+=sizes[t];
@@ -368,7 +371,7 @@ async function backtestSafeRandom(n){
   var safe=combos.filter(function(p){return !(p.mask&actualPairMask)});
   if(!safe.length)throw Error('历史第'+(i+1)+'期找不到两组排不中的对数。');
   var chosen=safe[Math.floor(random()*safe.length)];
-  var base=baseFor(historyRows.slice(0,i),banTimeline[i]),sizes=sumCountsForBase(base,chosen.mask);
+  var base=baseFor(i,banTimeline[i]),sizes=sumCountsForBase(base,chosen.mask);
   var nGroups=sizes.reduce(function(a,b){return a+b},0),cost=nGroups*STAKE;
   var eligible=!!candidate&&base.some(function(e){return e.n===Number(actual)});
   var tiers=Array.from({length:10},function(_,j){return eligible&&selectedSetIndices.indexOf(j)>=0&&(candidate.tierMask&(1<<j))?1:0});
