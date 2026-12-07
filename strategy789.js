@@ -125,6 +125,24 @@ function baseFor(prior,precomputedBans,options){
  }
  return base;
 }
+function evaluatePeriod(index,bans,recentCounts,recentN,pairs,selectedPairMask){
+ var cfg=currentFilterSettings(),tenRows=historyRows.slice(Math.max(0,index-10),index),ten=tenRows.map(function(s){return s.split('')});
+ var activeMask=selectedSetIndices.reduce(function(mask,j){return mask|(1<<j)},0),sizes=Array(10).fill(0),actual=Number(historyRows[index]),eligible=false;
+ for(var i=0;i<ALL;i++){
+  var e=info[i];if(!e||!filterEntry(e,cfg))continue;
+  if(recentCounts&&recentN>0&&recentCounts[e.n]>0)continue;
+  if(matchesEntryTransitionBan(e,bans))continue;
+  var clash=false;
+  for(var t=0;t<ten.length&&!clash;t++){var matched=0;for(var p=0;p<4;p++)if(ten[t][p]===e.s[p])matched++;if(matched>=3)clash=true;}
+  if(clash)continue;
+  if(selectedPairMask!==null&&selectedPairMask!==undefined){if(e.pairMask&selectedPairMask)continue;}
+  else if(pairs&&hasAnySelectedPair(e.s,pairs))continue;
+  if(e.n===actual)eligible=true;
+  var tierMask=e.tierMask&activeMask;
+  if(tierMask)for(var j=0;j<10;j++)if(tierMask&(1<<j))sizes[j]++;
+ }
+ return {sizes:sizes,eligible:eligible};
+}
 function createRecentCounter(endIndex,recentN){
  var counts=new Uint16Array(ALL),from=Math.max(0,endIndex-recentN);
  for(var i=from;i<endIndex;i++)counts[Number(historyRows[i])]++;
@@ -346,8 +364,8 @@ function comboMasks(){
 async function backtestSimulation(n){
  var pairs=validPairs(),totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0,banTimeline=buildTransitionBanTimeline(end),recentN=currentFilterSettings().recentN,recentCounts=createRecentCounter(start,recentN);
  for(var i=start;i<end;i++){
-  var b=baseFor(i,banTimeline[i],{recentCounts:recentCounts}),code=historyRows[i],e=info[Number(code)],sizes=sumCountsForPairs(b,pairs),cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
-  var eligible=!!e&&b.some(function(x){return x.n===Number(code)})&&!hasAnySelectedPair(code,pairs),wins=eligible?selectedSetIndices.reduce(function(a,j){return a+((e.tierMask&(1<<j))?1:0)},0):0;
+  var code=historyRows[i],e=info[Number(code)],evaluated=evaluatePeriod(i,banTimeline[i],recentCounts,recentN,pairs,null),sizes=evaluated.sizes,cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
+  var wins=evaluated.eligible&&e?selectedSetIndices.reduce(function(a,j){return a+((e.tierMask&(1<<j))?1:0)},0):0;
   totalCost+=cost;totalHits+=wins;if(wins){hitPeriods++;miss=0}else{miss++;maxMiss=Math.max(maxMiss,miss)}
   for(var t=0;t<10;t++)averageSizes[t]+=sizes[t];
   if(i>=end-30)rows.push([historyIssueAt(i),escapeHTML(code),wins+'注',nfmt(sizes.reduce(function(a,x){return a+x},0)),strmoney(cost)]);
@@ -357,16 +375,12 @@ async function backtestSimulation(n){
  var period=end-start,prize=totalHits*PRIZE;
  showResults('当前所选'+pairs.length+'组对数 · 最近'+period+'期',[
   ['命中期数',hitPeriods+' / '+period+'期'],['中奖注数',totalHits+'注'],['累计投入',strmoney(totalCost)],['模拟奖金',strmoney(prize)],['模拟净收益',money(prize-totalCost)],['最长连续不中',maxMiss+'期'],['平均每期注数',nfmt(averageSizes.reduce(function(a,b){return a+b},0)/period)]
- ],'每一期只使用该期开奖前历史；排除开奖前最近750期出现过的完整前四位号码。当前所选对数全部同时生效：'+pairs.join('、')+'。每注0.1元，中奖按932元计算。',rows.reverse(),['期号','开奖','中奖注数','10套合计注数','当期投入']);
+ ],'每一期只使用该期开奖前历史；排除开奖前最近'+(recentN||0)+'期出现过的完整前四位号码。当前所选对数全部同时生效：'+pairs.join('、')+'。每注0.1元，中奖按932元计算。',rows.reverse(),['期号','开奖','中奖注数','10套合计注数','当期投入']);
 }
 function historyIssueAt(index){
- var rows=metadata&&metadata.draws,latest=rows&&rows.length?rows[rows.length-1]:null;
- var offset=historyRows.length-index-1;
- if(latest&&historyRows[historyRows.length-1]===latest.front4&&/^\d{7}$/.test(latest.issue||'')){
-  var n=Number(latest.issue.slice(4))-offset;
-  if(n>0&&n<=365)return latest.issue.slice(0,4)+String(n).padStart(3,'0');
- }
- return '历史第'+(index+1)+'条';
+ var indexed=window.__GS_HISTORY_INDEX;
+ if(Array.isArray(indexed)&&indexed[index]&&/^\d{7}$/.test(indexed[index].issue||''))return indexed[index].issue;
+ return '历史第'+(index+1)+'条（期号索引缺失）';
 }
 /* 事后条件随机：每期先看实际开奖号，随机选两组均未完整出现的对数。
    此计算使用当期未来信息，仅作理想化条件模拟；绝不可计入实盘回测。 */
@@ -392,9 +406,9 @@ async function backtestSafeRandom(n){
   var safe=combos.filter(function(p){return !(p.mask&actualPairMask)});
   if(!safe.length)throw Error('历史第'+(i+1)+'期找不到两组排不中的对数。');
   var chosen=safe[Math.floor(random()*safe.length)];
-  var base=baseFor(i,banTimeline[i],{ignoreRecent:true}),sizes=sumCountsForBase(base,chosen.mask);
+  var evaluated=evaluatePeriod(i,banTimeline[i],null,0,null,chosen.mask),sizes=evaluated.sizes;
   var nGroups=sizes.reduce(function(a,b){return a+b},0),cost=nGroups*STAKE;
-  var eligible=!!candidate&&base.some(function(e){return e.n===Number(actual)});
+  var eligible=!!candidate&&evaluated.eligible;
   var tiers=Array.from({length:10},function(_,j){return eligible&&selectedSetIndices.indexOf(j)>=0&&(candidate.tierMask&(1<<j))?1:0});
   var hits=tiers.reduce(function(a,b){return a+b},0),prize=hits*PRIZE,profit=prize-cost;
   distribution[hits]++;totalHits+=hits;totalGroups+=nGroups;totalCost+=cost;totalPrize+=prize;
