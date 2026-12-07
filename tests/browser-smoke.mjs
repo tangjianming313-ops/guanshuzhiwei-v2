@@ -64,6 +64,9 @@ try {
   const parity = await page.evaluate(() => window.Strategy789.runEngineSelfTest());
   if (parity.failures.length || parity.checks !== 24) throw new Error('优化回测引擎与原始算法不一致：' + JSON.stringify(parity));
   console.log('Backtest engine parity:', JSON.stringify(parity));
+  const engineBenchmark = await page.evaluate(() => window.Strategy789.runEngineBenchmark(200));
+  if (!engineBenchmark.parity || engineBenchmark.periods !== 200) throw new Error('回测引擎性能基准未通过：' + JSON.stringify(engineBenchmark));
+  console.log('Legacy vs fused engine benchmark:', JSON.stringify(engineBenchmark));
 
   await page.locator('[data-page="backtest"]').click();
   await page.locator('#s789BackN').selectOption('200');
