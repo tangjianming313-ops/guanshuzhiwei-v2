@@ -380,7 +380,7 @@ function engineSelfTest(){
  return {periods:count,checks:checks,failures:failures};
 }
 function engineBenchmark(periods){
- var cfg=readFilterSettings(),candidates=buildFilteredCandidates(cfg),pairs=validPairInputsPresent()?validPairs():['05','16'],end=historyRows.length,n=Math.max(1,Math.min(Number(periods)||200,end-10)),start=end-n;
+ var cfg=readFilterSettings(),pairs=validPairInputsPresent()?validPairs():['05','16'],end=historyRows.length,n=Math.max(1,Math.min(Number(periods)||200,end-10)),start=end-n;
  var bans=buildTransitionBanTimeline(end),legacyCounts=createRecentCounter(start,cfg.recentN),legacyTotal=0,legacyEligible=0;
  var t0=performance.now();
  for(var i=start;i<end;i++){
@@ -391,6 +391,7 @@ function engineBenchmark(periods){
  }
  var legacyMs=performance.now()-t0,fastCounts=createRecentCounter(start,cfg.recentN),fastTotal=0,fastEligible=0;
  t0=performance.now();
+ var candidates=buildFilteredCandidates(cfg);
  for(var k=start;k<end;k++){
   var result=evaluatePeriod(k,bans[k],fastCounts,cfg.recentN,pairs,null,candidates,cfg);
   for(var z=0;z<10;z++)fastTotal+=result.sizes[z];
