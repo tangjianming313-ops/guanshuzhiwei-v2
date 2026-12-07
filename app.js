@@ -9,9 +9,10 @@ document.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click',(
 function renderHistory(){
  $('overviewCount').textContent=historyRows.length.toLocaleString('zh-CN');
  $('overviewLatest').textContent=(meta&&/^\d{5}$/.test(String(meta.latestNumber||''))?String(meta.latestNumber).slice(0,4):(historyRows[historyRows.length-1]||'----'));
- $('historySummary').textContent='共 '+historyRows.length.toLocaleString('zh-CN')+' 条记录；顺序：最旧 → 最新；只含前四位，保留前导零。';
+ const first=historyIndex[0],last=historyIndex[historyIndex.length-1];
+ $('historySummary').textContent='共 '+historyRows.length.toLocaleString('zh-CN')+' 期；'+(first?first.issue+' 至 '+last.issue:'期号待核验')+'；顺序：最旧 → 最新；只含前四位，保留前导零。';
  const list=$('historyList');list.innerHTML='';
- historyRows.slice(-100).reverse().forEach((n,i)=>{const d=document.createElement('div');d.className='history-item';d.innerHTML='<small>最近第'+(i+1)+'条</small><b></b>';d.querySelector('b').textContent=n;list.appendChild(d)});
+ historyRows.slice(-100).reverse().forEach((n,i)=>{const row=historyIndex[historyRows.length-i-1],d=document.createElement('div');d.className='history-item';d.innerHTML='<small></small><b></b>';d.querySelector('small').textContent=row?row.issue+' · '+row.date:'最近第'+(i+1)+'条';d.querySelector('b').textContent=n;list.appendChild(d)});
  if($('overviewSync'))$('overviewSync').textContent=meta&&meta.latestIssue?'已同步 '+meta.latestIssue:'等待同步';
 }
 function validateHistoryIndex(payload){
