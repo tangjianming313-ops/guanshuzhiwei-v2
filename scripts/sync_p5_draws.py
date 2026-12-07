@@ -57,6 +57,8 @@ def main():
     if len(base) != 7798:
         raise RuntimeError(f"基础历史文件条数异常：{len(base)}，预期 7798；拒绝同步")
 
+    old_index = json.loads(INDEX_FILE.read_text(encoding="utf-8")) if INDEX_FILE.exists() else {}
+    old_auto = json.loads(AUTO_FILE.read_text(encoding="utf-8")) if AUTO_FILE.exists() else {}
     source = fetch_source()
     source_front4 = [r["number"][:4] for r in source]
     if len(source) < len(base):
@@ -70,28 +72,33 @@ def main():
         raise RuntimeError(f"基础历史与官方来源逐期对照失败：{sample}；拒绝覆盖")
 
     # The full index is authoritative for history, dates and issue labels.
+    index_draws = [{**row, "front4": row["number"][:4]} for row in source]
+    index_same = old_index.get("draws") == index_draws
     index_output = {
         "source": "BrookeMa/pl5-data public mirror of 17500.cn",
         "sourceUrl": SOURCE_URL,
-        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "generatedAt": old_index.get("generatedAt") if index_same else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "count": len(source),
         "firstIssue": source[0]["issue"],
         "latestIssue": source[-1]["issue"],
-        "draws": [
-            {**row, "front4": row["number"][:4]}
-            for row in source
-        ],
+        "draws": index_draws,
     }
 
     # Keep the existing 7,798-row text baseline unchanged. Everything after
-    # that verified prefix is the official, issue-labelled incremental tail.
+    # that verified prefix is the issue-labelled incremental tail.
     incremental = source[len(base):]
     latest = source[-1]
+    auto_same = (
+        old_auto.get("draws") == incremental
+        and old_auto.get("latestIssue") == latest["issue"]
+        and old_auto.get("latestNumber") == latest["number"]
+        and old_auto.get("latestDate") == latest["date"]
+    )
     auto_output = {
         "source": "17500.cn 排列五历史数据镜像（GitHub 自动同步）",
         "sourceUrl": SOURCE_URL,
         "game": "排列五",
-        "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "updatedAt": old_auto.get("updatedAt") if auto_same else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "latestIssue": latest["issue"],
         "latestDate": latest["date"],
         "latestNumber": latest["number"],
@@ -99,14 +106,12 @@ def main():
         "draws": incremental,
     }
 
-    INDEX_FILE.write_text(
-        json.dumps(index_output, ensure_ascii=False, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
-    AUTO_FILE.write_text(
-        json.dumps(auto_output, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    index_text = json.dumps(index_output, ensure_ascii=False, separators=(",", ":")) + "\n"
+    auto_text = json.dumps(auto_output, ensure_ascii=False, indent=2) + "\n"
+    if not INDEX_FILE.exists() or INDEX_FILE.read_text(encoding="utf-8") != index_text:
+        INDEX_FILE.write_text(index_text, encoding="utf-8")
+    if not AUTO_FILE.exists() or AUTO_FILE.read_text(encoding="utf-8") != auto_text:
+        AUTO_FILE.write_text(auto_text, encoding="utf-8")
     print(f"官方历史核验通过：基础 {len(base)} 条 + 增量 {len(incremental)} 条 = {len(source)} 条")
     print(f"最新开奖：{latest['issue']} {latest['date']} {latest['number']}")
     print(f"来源：{SOURCE_URL}")
