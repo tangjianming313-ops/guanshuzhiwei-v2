@@ -156,3 +156,5 @@ The GitHub Actions run for the current performance/refactor commit completed suc
 - Physical Android device testing remains outstanding; Chromium viewport tests are not a substitute for a real Android phone.
 - Payout remains `PRIZE=932` in the current engine. Do not silently change it to 980; that requires a separately approved rule/value change.
 - The public mirror is not the lottery operator's official publication. The live 17500.cn page was checked for issue 2026326 / result 21529, but final result authority remains the operator's official announcement.
+
+35. **Scheduled sync is idempotent when the source has not changed.** The sync script now preserves the previous generation/update timestamps when the full issue-index rows and incremental tail are unchanged. It writes only files whose content actually changed, preventing a scheduled run from creating a commit solely because the clock advanced.
