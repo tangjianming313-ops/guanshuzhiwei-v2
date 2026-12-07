@@ -19,10 +19,14 @@ try {
   if (!/^\d[\d,]*$/.test(count)) throw new Error('历史记录计数未正常显示：' + count);
   if (await page.locator('#s789PairGrid').count() !== 1) throw new Error('排码主面板缺失');
 
+  if (!(await page.locator('#strategy789').evaluate(el => getComputedStyle(el).display === 'none'))) {
+    throw new Error('默认导航状态异常：排码页应在切换前隐藏');
+  }
   await page.locator('[data-page="strategy789"]').click();
-  if (!(await page.locator('#strategy789').evaluate(el => getComputedStyle(el).display !== 'none'))) {
+  if (!(await page.locator('#strategy789').evaluate(el => el.classList.contains('active') && getComputedStyle(el).display !== 'none'))) {
     throw new Error('排码页面无法显示');
   }
+  if (await page.locator('.page.active').count() !== 1) throw new Error('主导航必须且只能显示一个页面');
   await page.screenshot({ path: 'artifacts/strategy-mobile.png', fullPage: true });
 
   await page.locator('[data-page="backtest"]').click();
