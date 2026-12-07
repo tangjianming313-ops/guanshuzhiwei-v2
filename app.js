@@ -2,7 +2,7 @@
 'use strict';
 // The page checks the published official-results file every five minutes.
 const $=id=>document.getElementById(id);
-let historyRows=[],baseRows=[],meta={draws:[]},loadedIssues=new Set(),lastIssueNumber=0;
+let historyRows=[],baseRows=[],meta={draws:[]},loadedIssues=new Set(),loadedIssueNumbers=new Map(),lastIssueNumber=0;
 function showPage(id){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x.dataset.page===id));window.scrollTo({top:0,behavior:'smooth'});}
 document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 document.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click',()=>{showPage(b.dataset.jump);setTimeout(()=>{const t=document.querySelector(b.dataset.scroll||'#strategy789');if(t)t.scrollIntoView({behavior:'smooth',block:'start'})},80)}));
@@ -19,16 +19,25 @@ function applyAutoData(d){
  const expected=baseRows.slice(-12);
  if(!Array.isArray(d.baseAnchor)||d.baseAnchor.length!==12||d.baseAnchor.some((v,i)=>String(v)!==expected[i]))throw Error('自动开奖数据与基础历史锚点不一致，已停止合并');
  const rows=d.draws.slice().sort((a,b)=>Number(a.issue)-Number(b.issue));
- let changed=false;
+ const seen=new Map(loadedIssueNumbers),newRows=[];
+ let nextIssueNumber=lastIssueNumber;
  rows.forEach(row=>{
   const issue=String(row.issue||''),number=String(row.number||'');
   if(!/^\d{5,8}$/.test(issue)||!/^[0-9]{5}$/.test(number))throw Error('自动开奖数据号码格式异常，已停止合并');
-  if(loadedIssues.has(issue))return;
-  if(Number(issue)<=lastIssueNumber)throw Error('自动开奖期号顺序异常，已停止合并');
-  loadedIssues.add(issue);lastIssueNumber=Number(issue);historyRows.push(number.slice(0,4));changed=true;
+  if(seen.has(issue)){
+   if(seen.get(issue)!==number)throw Error('同一期号出现冲突开奖号码：'+issue+'，已停止合并');
+   return;
+  }
+  if(Number(issue)<=nextIssueNumber)throw Error('自动开奖期号顺序异常，已停止合并');
+  seen.set(issue,number);nextIssueNumber=Number(issue);newRows.push({issue,number});
  });
+ // Commit only after every row has passed validation: no partial history mutation.
+ newRows.forEach(row=>{
+  loadedIssues.add(row.issue);loadedIssueNumbers.set(row.issue,row.number);historyRows.push(row.number.slice(0,4));
+ });
+ lastIssueNumber=nextIssueNumber;
  meta=d;
- if(changed){renderHistory();if(window.Strategy789)window.Strategy789.onHistoryChange(historyRows,meta);window.dispatchEvent(new CustomEvent('p5-history-update',{detail:{rows:historyRows.slice(),meta:meta}}));}
+ if(newRows.length){renderHistory();if(window.Strategy789)window.Strategy789.onHistoryChange(historyRows,meta);window.dispatchEvent(new CustomEvent('p5-history-update',{detail:{rows:historyRows.slice(),meta:meta}}));}
  else if($('overviewSync')&&meta.latestIssue)$('overviewSync').textContent='已同步 '+meta.latestIssue;
  if($('overviewSync')&&meta.updatedAt)$('overviewSync').title='数据源：'+(meta.source||'未知')+'；最新完整号码：'+(meta.latestNumber||'未知')+'；更新时间：'+new Date(meta.updatedAt).toLocaleString('zh-CN');
 }
