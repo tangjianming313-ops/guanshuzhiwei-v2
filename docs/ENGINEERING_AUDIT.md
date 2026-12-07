@@ -106,3 +106,17 @@ The "100x faster" target is a benchmark objective, not a claim. Establish repeat
 ### Latest CI status
 
 The GitHub Actions run for the current performance/refactor commit completed successfully: JavaScript syntax checks and Python sync-script byte-compilation both passed. This confirms syntax only; it is not a full functional/browser test.
+
+## Third-pass work (2026-12-07)
+
+19. **Rolling recent-window counter replaces per-period Set construction in the normal backtest.** A `Uint16Array(10000)` tracks the multiplicity of each four-digit result in the active recent window. It is initialized once for the first tested prefix and slid forward by adding the just-tested draw and removing the draw that leaves the window. Duplicate historical results are counted correctly. The candidate scan now uses indexed membership rather than allocating a new Set from up to 750 strings for every period.
+20. **Backtest controls are locked during asynchronous runs.** The previous loop yields to the browser every five periods. Without a lock, a user could change selected sets, filters, pair choices, or transition settings mid-run, causing a single report to mix configurations. Inputs, selects, textareas, and buttons inside the strategy root are now disabled during the run and restored to their previous disabled states afterward.
+21. **Invalid filters no longer silently produce a default-filter preview/backtest.** Preview and backtest now call strict filter validation before computing. This prevents an invalid range left in the UI from silently falling back to default settings in the engine.
+22. **The first CI run caught a regression introduced while adding the control lock.** The handler's `async` keyword had been dropped while replacing its declaration. The failure was inspected in the GitHub Actions logs, corrected, and the next full syntax workflow passed. This is recorded rather than hiding the failed run.
+
+## Third-pass validation
+
+- Rolling recent-window counter compared with direct prefix rescans across 100 deterministic synthetic histories, seven window sizes (0, 1, 10, 30, 200, 750, 10,000), and 95,900 prefix/window comparisons. Result: zero mismatches.
+- GitHub Actions run for commit `851346245cba2a9e6f6574ccffd08da8e53c986b` completed successfully: `node --check` for `app.js`, `strategy789.js`, `transition6.js`, and Python byte-compilation for the sync script.
+- The failed earlier CI attempt was due to the missing `async` keyword and was fixed before this successful run.
+- These tests establish syntax and algorithm-level equivalence for the tested primitives; they do not yet constitute a full browser integration test or prove any fixed speed multiplier.
