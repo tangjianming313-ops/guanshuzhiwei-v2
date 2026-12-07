@@ -1,7 +1,7 @@
 /* 观数知微 | 十套自主位置排码与真实记录回测 | 共享筛选规则 */
 (function(){
 'use strict';
-var ROOT='strategy789',KEY='gszw-strategy789-picks-v1',SET_KEY='gszw-strategy789-custom-sets-v1';
+var ROOT='strategy789',KEY='gszw-strategy789-picks-v1',SET_KEY='gszw-strategy789-custom-sets-v1',historyFingerprint='';
 var SETS=Array.from({length:10},function(_,i){return {id:String(i+1),name:'第'+(i+1)+'套',digits:['','','','']};});
 var selectedSetIndices=SETS.map(function(_,i){return i;});
 function loadCustomSets(){try{var x=JSON.parse(localStorage.getItem(SET_KEY)||'null');if(Array.isArray(x)&&x.length===10)x.forEach(function(v,i){if(v&&Array.isArray(v.digits)&&v.digits.length===4)SETS[i].digits=v.digits.map(function(s){return String(s||'').replace(/[^0-9]/g,'').split('').filter(function(c,j,a){return a.indexOf(c)===j}).join('')})})}catch(_){ }selectedSetIndices=SETS.map(function(s,i){return s.digits.every(function(v){return v.length>0})?i:-1}).filter(function(i){return i>=0})}
@@ -26,11 +26,7 @@ function currentFilterSettings(){
  try{return readFilterSettings()}catch(_){return DEFAULT_FILTERS}
 }
 function filterEntry(e,cfg){
- var a=e.d,sum=a.reduce(function(x,y){return x+y},0);
- if(sum<cfg.sumMin||sum>cfg.sumMax)return false;
- var odd=a.map(function(v){return v%2?'1':'0'}).join('');
- var big=a.map(function(v){return v>=5?'1':'0'}).join('');
- return cfg.odd.indexOf(odd)<0&&cfg.big.indexOf(big)<0;
+ return e.sum>=cfg.sumMin&&e.sum<=cfg.sumMax&&cfg.odd.indexOf(e.oddPattern)<0&&cfg.big.indexOf(e.bigPattern)<0;
 }
 function buildPatternControls(){
  var oddRoot=get('s789OddPatterns'),bigRoot=get('s789BigPatterns');
@@ -82,7 +78,7 @@ function initNumbers(){
   if(f==='3,1'||f==='4'||f==='2,2')continue;
   if((a[1]===a[0]+1&&a[2]===a[1]+1)||(a[2]===a[1]+1&&a[3]===a[2]+1))continue;
   if((a[1]===a[0]-1&&a[2]===a[1]-1)||(a[2]===a[1]-1&&a[3]===a[2]-1))continue;
-  info[i]={n:i,s:s,d:a,pairMask:bits(s),tierMask:0};
+  info[i]={n:i,s:s,d:a,sum:a[0]+a[1]+a[2]+a[3],oddPattern:a.map(function(v){return v%2?'1':'0'}).join(''),bigPattern:a.map(function(v){return v>=5?'1':'0'}).join(''),pairValues:T6_PAIRS.map(function(pair){return s[pair[0]]+s[pair[1]]}),pairMask:bits(s),tierMask:0};
  }
  refreshSetMasks();
 }
@@ -90,27 +86,103 @@ var T6_PAIRS=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]],T6_KEY='gszw-s789-transition6
 function transitionEnabled(){var el=get('s789Transition6Enabled');if(el)return !!el.checked;try{var v=localStorage.getItem(T6_KEY);return v===null?true:v==='1'}catch(_){return true}}
 function transitionBans(prior){if(!prior||prior.length<2)return null;var out=[];T6_PAIRS.forEach(function(pair){var counts=new Uint32Array(100),state=Number(prior[prior.length-1][pair[0]]+prior[prior.length-1][pair[1]]);for(var i=1;i<prior.length;i++)if(Number(prior[i-1][pair[0]]+prior[i-1][pair[1]])===state)counts[Number(prior[i][pair[0]]+prior[i][pair[1]])]++;var low=0;for(var k=1;k<100;k++)if(counts[k]<counts[low])low=k;out.push(String(low).padStart(2,'0'))});return out}
 function matchesTransitionBan(code,bans){return !!bans&&T6_PAIRS.some(function(pair,i){return code[pair[0]]+code[pair[1]]===bans[i]})}
-function baseFor(prior){
- var ten=prior.slice(-10).map(function(s){return s.split('')}),cfg=currentFilterSettings();
- var recentN=Number.isInteger(cfg.recentN)?cfg.recentN:750;var recent750=recentN>0?new Set(prior.slice(-recentN)):new Set();
- var bans=transitionEnabled()?transitionBans(prior):null,base=[];
+function matchesEntryTransitionBan(entry,bans){return !!bans&&entry.pairValues.some(function(value,i){return value===bans[i]})}
+function buildTransitionBanTimeline(end){
+ var timeline=new Array(end),enabled=transitionEnabled();
+ if(!enabled)return timeline;
+ var hist=T6_PAIRS.map(function(){return new Uint32Array(10000)});
+ for(var i=0;i<end;i++){
+  if(i>=2){
+   var from=historyRows[i-2],to=historyRows[i-1];
+   for(var p=0;p<T6_PAIRS.length;p++){
+    var pair=T6_PAIRS[p],state=Number(from[pair[0]]+from[pair[1]]),next=Number(to[pair[0]]+to[pair[1]]);
+    hist[p][state*100+next]++;
+   }
+  }
+  if(i<2){timeline[i]=null;continue;}
+  var last=historyRows[i-1],bans=[];
+  for(var q=0;q<T6_PAIRS.length;q++){
+   var pp=T6_PAIRS[q],current=Number(last[pp[0]]+last[pp[1]]),offset=current*100,low=0;
+   for(var k=1;k<100;k++)if(hist[q][offset+k]<hist[q][offset+low])low=k;
+   bans.push(String(low).padStart(2,'0'));
+  }
+  timeline[i]=bans;
+ }
+ return timeline;
+}
+function baseFor(prior,precomputedBans,options){
+ var isIndex=typeof prior==='number',length=isIndex?prior:prior.length,cfg=currentFilterSettings(),opts=options||{};
+ var tenRows=isIndex?historyRows.slice(Math.max(0,length-10),length):prior.slice(-10);
+ var recentN=opts.ignoreRecent?0:(Number.isInteger(cfg.recentN)?cfg.recentN:750);
+ var recentCounts=opts.recentCounts instanceof Uint16Array?opts.recentCounts:null;
+ var recentRows=!recentCounts&&recentN>0?(isIndex?historyRows.slice(Math.max(0,length-recentN),length):prior.slice(-recentN)):[];
+ var ten=tenRows.map(function(s){return s.split('')}),recentSet=recentRows.length?new Set(recentRows):null;
+ var bans=arguments.length>1?precomputedBans:(transitionEnabled()?transitionBans(prior):null),base=[];
  for(var i=0;i<ALL;i++){
-  var e=info[i];if(!e||!filterEntry(e,cfg)||recent750.has(e.s)||matchesTransitionBan(e.s,bans))continue;
+  var e=info[i];if(!e||!filterEntry(e,cfg)||(recentCounts?recentCounts[e.n]>0:(recentSet&&recentSet.has(e.s)))||matchesEntryTransitionBan(e,bans))continue;
   var clash=ten.some(function(a){var matched=0;for(var j=0;j<4;j++){if(a[j]===e.s[j])matched++}return matched>=3});
   if(!clash)base.push(e);
  }
  return base;
 }
+function buildFilteredCandidates(cfg){
+ var out=[];for(var i=0;i<ALL;i++){var e=info[i];if(e&&filterEntry(e,cfg))out.push(e)}return out;
+}
+var CLASH_PLACE=[1000,100,10,1];
+function addClashDraw(counts,code,delta){
+ var digits=code.split('').map(Number),number=Number(code);
+ counts[number]+=delta;
+ for(var p=0;p<4;p++){
+  var base=number-digits[p]*CLASH_PLACE[p];
+  for(var d=0;d<10;d++)if(d!==digits[p])counts[base+d*CLASH_PLACE[p]]+=delta;
+ }
+}
+function createClashCounter(endIndex){
+ var counts=new Uint8Array(ALL);
+ for(var i=Math.max(0,endIndex-10);i<endIndex;i++)addClashDraw(counts,historyRows[i],1);
+ return counts;
+}
+function slideClashCounter(counts,index){
+ addClashDraw(counts,historyRows[index],1);
+ var remove=index-10;if(remove>=0)addClashDraw(counts,historyRows[remove],-1);
+}
+function evaluatePeriod(index,bans,recentCounts,recentN,pairs,selectedPairMask,candidates,cfg,clashCounts){
+ cfg=cfg||currentFilterSettings();
+ var activeMask=selectedSetIndices.reduce(function(mask,j){return mask|(1<<j)},0),sizes=Array(10).fill(0),actual=Number(historyRows[index]),eligible=false,scan=candidates||buildFilteredCandidates(cfg);
+ for(var i=0;i<scan.length;i++){
+  var e=scan[i];
+  if(recentCounts&&recentN>0&&recentCounts[e.n]>0)continue;
+  if(matchesEntryTransitionBan(e,bans))continue;
+  if(clashCounts?clashCounts[e.n]>0:false)continue;
+  if(selectedPairMask!==null&&selectedPairMask!==undefined){if(e.pairMask&selectedPairMask)continue;}
+  else if(pairs&&hasAnySelectedPair(e.s,pairs))continue;
+  if(e.n===actual)eligible=true;
+  var tierMask=e.tierMask&activeMask;
+  if(tierMask)for(var j=0;j<10;j++)if(tierMask&(1<<j))sizes[j]++;
+ }
+ return {sizes:sizes,eligible:eligible};
+}
+function createRecentCounter(endIndex,recentN){
+ var counts=new Uint16Array(ALL),from=Math.max(0,endIndex-recentN);
+ for(var i=from;i<endIndex;i++)counts[Number(historyRows[i])]++;
+ return counts;
+}
+function slideRecentCounter(counts,index,recentN){
+ if(recentN<=0)return;
+ counts[Number(historyRows[index])]++;
+ var remove=index-recentN;
+ if(remove>=0){var n=Number(historyRows[remove]);if(counts[n]>0)counts[n]--;}
+}
 function hasAnySelectedPair(code,pairs){return pairs.some(function(pair){return code.indexOf(pair[0])!==-1&&code.indexOf(pair[1])!==-1})}
 function applyPairs(base,pairs){var out=Array.from({length:10},function(){return []});base.forEach(function(e){if(hasAnySelectedPair(e.s,pairs))return;for(var j=0;j<10;j++)if(e.tierMask&(1<<j))out[j].push(e.n)});return out;}
 function baseCurrent(){
- var key=historyRows.length+'|'+historyRows.slice(-10).join(',')+'|'+JSON.stringify(currentFilterSettings())+'|t6:'+Number(transitionEnabled());
+ var key=historyRows.length+'|'+historyFingerprint+'|'+JSON.stringify(currentFilterSettings())+'|t6:'+Number(transitionEnabled());
  if(key!==nowBaseKey){nowBase=baseFor(historyRows);nowBaseKey=key;}
  return nowBase;
 }
 function currentIssue(){
  var last=metadata&&metadata.draws&&metadata.draws.length?metadata.draws[metadata.draws.length-1]:null;
- if(last&&last.front4===historyRows[historyRows.length-1]&&/^\d{7}$/.test(last.issue||'')){
+ if(last&&String(last.number||'').slice(0,4)===historyRows[historyRows.length-1]&&/^\d{7}$/.test(last.issue||'')){
   var year=last.issue.slice(0,4),seq=Number(last.issue.slice(4));
   if(seq>=1&&seq<365)return year+String(seq+1).padStart(3,'0');
  }
@@ -121,8 +193,17 @@ function setStatus(msg,type){
  var e=get('s789Status');if(!e)return;
  e.textContent=msg;e.className='s789-status'+(type?' '+type:'');
 }
+function validRecordShape(x){
+ if(!x||!Number.isInteger(x.asOfIndex)||x.asOfIndex<1||x.asOfIndex>1000000)return false;
+ if(typeof x.baseLast!=='string'||!/^\d{4}$/.test(x.baseLast))return false;
+ if(!Array.isArray(x.counts)||!Array.isArray(x.poolBits)||(x.counts.length<1||x.counts.length>10)||x.poolBits.length!==x.counts.length)return false;
+ if(!x.counts.every(function(n){return Number.isInteger(n)&&n>=0&&n<=ALL}))return false;
+ if(!x.poolBits.every(function(encoded){if(typeof encoded!=='string'||encoded.length!==1668)return false;try{return atob(encoded).length===1250}catch(_){return false}}))return false;
+ var ps=Array.isArray(x.pairs)?x.pairs:[x.pairA,x.pairB].filter(Boolean);
+ return ps.length>=1&&ps.length<=5&&ps.every(function(p){return typeof p==='string'&&/^\d\d$/.test(p)&&p[0]!==p[1]});
+}
 function saved(){
- try{var a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a.filter(function(x){var ps=x&&(Array.isArray(x.pairs)?x.pairs:[x.pairA,x.pairB].filter(Boolean));return x&&Number.isInteger(x.asOfIndex)&&x.asOfIndex>=0&&x.asOfIndex<=1000000&&Array.isArray(x.counts)&&(x.counts.length===3||x.counts.length===10)&&Array.isArray(x.poolBits)&&(x.poolBits.length===3||x.poolBits.length===10)&&Array.isArray(ps)&&ps.length>=1&&ps.length<=5&&ps.every(function(p){return typeof p==='string'&&/^\\d\\d$/.test(p)&&p[0]!==p[1]})}):[]}catch(_){return []}
+ try{var a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a.filter(validRecordShape):[]}catch(_){return []}
 }
 function store(array){localStorage.setItem(KEY,JSON.stringify(array))}
 function codeBits(arr){
@@ -157,7 +238,8 @@ function missReasons(record,code){
  return issues.length?issues.join('；'):'未覆盖（请核对快照）';
 }
 function verifyRecord(record){
- if(record.asOfIndex>=historyRows.length||historyRows[record.asOfIndex-1]!==record.baseLast)return null;
+ if(!validRecordShape(record)||record.asOfIndex>=historyRows.length||historyRows[record.asOfIndex-1]!==record.baseLast)return null;
+ if(record.baseFingerprint&&fingerprintRows(historyRows.slice(0,record.asOfIndex))!==record.baseFingerprint)return null;
  var act=historyRows[record.asOfIndex];
  var a=actualHits(record,act),hits=a.reduce(function(x,y){return x+y},0);
  return {actual:act,tiers:a,hits:hits,cost:record.counts.reduce(function(x,y){return x+y},0)*STAKE,prize:hits*PRIZE};
@@ -196,6 +278,7 @@ function validPairs(){
 function preview(){
  try{
   if(!historyRows.length)throw Error('历史数据尚未加载。');
+  readFilterSettings();
   var pairs=validPairs();nowPools=applyPairs(baseCurrent(),pairs);
   var total=0,union=new Set();
   nowPools.forEach(function(p,j){var result=get('s789SetResult'+j);if(result)result.textContent=nfmt(p.length)+'组符合规则';if(selectedSetIndices.indexOf(j)>=0){total+=p.length;p.forEach(function(x){union.add(x)})}});
@@ -239,7 +322,7 @@ function savePick(){
   if(recordForIndex(historyRows.length))throw Error('本期已保存，不能覆盖原始记录。');
   if(!nowPools)preview();
   if(!nowPools)throw Error('请先计算号码池。');
-  var activeSets=selectedSetIndices.filter(function(i){return SETS[i].digits.every(function(v){return v.length>0})});if(!activeSets.length)throw Error('请至少完整填写一套万、千、百、十位号码。');var r={version:4,asOfIndex:historyRows.length,issue:currentIssue(),baseLast:historyRows[historyRows.length-1],pairs:p.slice(),pairA:p[0],pairB:p[1],selectedSetIndices:activeSets,setDigits:activeSets.map(function(i){return SETS[i].digits.slice()}),filters:currentFilterSettings(),transition6Enabled:transitionEnabled(),transition6Bans:transitionEnabled()?transitionBans(historyRows):null,counts:activeSets.map(function(i){return nowPools[i].length}),poolBits:activeSets.map(function(i){return codeBits(nowPools[i])}),createdAt:new Date().toISOString(),origin:'local',rule:'custom10-transition6-fivepairs-v4',stake:STAKE,prize:PRIZE};
+  var activeSets=selectedSetIndices.filter(function(i){return SETS[i].digits.every(function(v){return v.length>0})});if(!activeSets.length)throw Error('请至少完整填写一套万、千、百、十位号码。');var r={version:5,asOfIndex:historyRows.length,issue:currentIssue(),baseLast:historyRows[historyRows.length-1],baseFingerprint:fingerprintRows(historyRows),pairs:p.slice(),pairA:p[0],pairB:p[1],selectedSetIndices:activeSets,setDigits:activeSets.map(function(i){return SETS[i].digits.slice()}),filters:currentFilterSettings(),transition6Enabled:transitionEnabled(),transition6Bans:transitionEnabled()?transitionBans(historyRows):null,counts:activeSets.map(function(i){return nowPools[i].length}),poolBits:activeSets.map(function(i){return codeBits(nowPools[i])}),createdAt:new Date().toISOString(),origin:'local',rule:'custom10-transition6-fivepairs-v4',stake:STAKE,prize:PRIZE};
   var all=saved();all.push(r);store(all);recentRecords=all;
   updateInputs();renderRecords();
   setStatus('已保存本期 '+r.issue+'，对数 '+p.join('＋')+'；每套号码快照已记录在本机。','ok');
@@ -273,9 +356,9 @@ function renderRecords(){
 }
 function backtestRecorded(n){
  var start=Math.max(0,historyRows.length-n),rows=saved().filter(function(r){return r.asOfIndex>=start&&r.asOfIndex<historyRows.length&&r.origin==='local'}).sort(function(a,b){return a.asOfIndex-b.asOfIndex});
- var hitPeriods=0,tickets=0,cost=0,prize=0,maxMiss=0,maxHit=0,miss=0,hit=0,lastIndex=-100,distribution=[0,0,0,0],data=[];
+ var hitPeriods=0,tickets=0,cost=0,prize=0,maxMiss=0,maxHit=0,miss=0,hit=0,lastIndex=-100,distribution=Array(11).fill(0),verifiedCount=0,data=[];
  rows.forEach(function(r){
-  var v=verifyRecord(r);if(!v)return;
+  var v=verifyRecord(r);if(!v)return;verifiedCount++;
   if(r.asOfIndex!==lastIndex+1){miss=0;hit=0}
   if(v.hits){hit++;miss=0;hitPeriods++}else{miss++;hit=0}
   maxMiss=Math.max(maxMiss,miss);maxHit=Math.max(maxHit,hit);lastIndex=r.asOfIndex;
@@ -283,7 +366,7 @@ function backtestRecorded(n){
   data.push({index:r.asOfIndex,record:r,verify:v});
  });
  showResults('已保存记录回测 · 最近'+n+'期',[
-  ['有效记录',rows.length+' / '+n+'期'],['命中期数',hitPeriods+'期'],['中奖注数',tickets+'注'],['累计投入',strmoney(cost)],['模拟净收益',money(prize-cost)],['最长连错',maxMiss+'期']
+  ['有效记录',verifiedCount+' / '+n+'期'],['命中期数',hitPeriods+'期'],['中奖注数',tickets+'注'],['累计投入',strmoney(cost)],['模拟净收益',money(prize-cost)],['最长连错',maxMiss+'期']
  ],'记录范围内最长连续命中 '+maxHit+'期；命中0至10套分别 '+distribution.join(' / ')+' 期。未存档期不计入连中连错，连续期中间有空档会重置。'+(rows.length<n?' 未记录的'+(n-rows.length)+'期不能冒充真实回测。':''),
  data.slice(-40).reverse().map(function(x){return [escapeHTML(x.record.issue),escapeHTML(x.verify.actual),x.verify.tiers.join('/'),x.verify.hits+'注',money(x.verify.prize-x.verify.cost),x.verify.hits?'—':escapeHTML(missReasons(x.record,x.verify.actual))]}),['期号','开奖','10套','共中','净收益','未中原因']);
 }
@@ -293,33 +376,71 @@ function sumCountsForBase(base,selectedMask){
  base.forEach(function(e){if(e.pairMask&selectedMask)return;selectedSetIndices.forEach(function(j){if(e.tierMask&(1<<j))sizes[j]++})});
  return sizes;
 }
+function engineSelfTest(){
+ if(historyRows.length<20)throw Error('历史不足20期，不能执行引擎对照测试');
+ var cfg=readFilterSettings(),candidates=buildFilteredCandidates(cfg),pairs=validPairInputsPresent()?validPairs():['05','16'],combos=comboMasks(),end=historyRows.length,count=Math.min(12,end-10),checks=0,failures=[];
+ for(var k=0;k<count;k++){
+  var index=end-count+k,bans=transitionEnabled()?transitionBans(historyRows.slice(0,index)):null;
+  var recent=createRecentCounter(index,cfg.recentN),clashes=createClashCounter(index),legacy=baseFor(index,bans,{recentCounts:recent}),legacySizes=sumCountsForPairs(legacy,pairs);
+  var fast=evaluatePeriod(index,bans,recent,cfg.recentN,pairs,null,candidates,cfg,clashes),legacyEligible=legacy.some(function(e){return e.n===Number(historyRows[index])})&&!hasAnySelectedPair(historyRows[index],pairs);
+  checks++;
+  if(JSON.stringify(legacySizes)!==JSON.stringify(fast.sizes)||legacyEligible!==fast.eligible)failures.push({index:index,mode:'normal'});
+  var actualMask=bits(historyRows[index]),safePair=combos.find(function(pair){return !(pair.mask&actualMask)});
+  if(!safePair)throw Error('自检期找不到事后安全对数组合');
+  var safeLegacy=baseFor(index,bans,{ignoreRecent:true}),safeSizes=sumCountsForBase(safeLegacy,safePair.mask);
+  var safeFast=evaluatePeriod(index,bans,null,0,null,safePair.mask,candidates,cfg,clashes);
+  checks++;
+  if(JSON.stringify(safeSizes)!==JSON.stringify(safeFast.sizes)||safeLegacy.some(function(e){return e.n===Number(historyRows[index])})!==safeFast.eligible)failures.push({index:index,mode:'safe-random'});
+ }
+ return {periods:count,checks:checks,failures:failures};
+}
+function engineBenchmark(periods){
+ var cfg=readFilterSettings(),pairs=validPairInputsPresent()?validPairs():['05','16'],end=historyRows.length,n=Math.max(1,Math.min(Number(periods)||200,end-10)),start=end-n;
+ var bans=buildTransitionBanTimeline(end),legacyCounts=createRecentCounter(start,cfg.recentN),legacyTotal=0,legacyEligible=0;
+ var t0=performance.now();
+ for(var i=start;i<end;i++){
+  var base=baseFor(i,bans[i],{recentCounts:legacyCounts}),sizes=sumCountsForPairs(base,pairs);
+  for(var j=0;j<10;j++)legacyTotal+=sizes[j];
+  if(base.some(function(e){return e.n===Number(historyRows[i])})&&!hasAnySelectedPair(historyRows[i],pairs))legacyEligible++;
+  slideRecentCounter(legacyCounts,i,cfg.recentN);
+ }
+ var legacyMs=performance.now()-t0,fastCounts=createRecentCounter(start,cfg.recentN),fastClashes=createClashCounter(start),fastTotal=0,fastEligible=0;
+ t0=performance.now();
+ var candidates=buildFilteredCandidates(cfg);
+ for(var k=start;k<end;k++){
+  var result=evaluatePeriod(k,bans[k],fastCounts,cfg.recentN,pairs,null,candidates,cfg,fastClashes);
+  for(var z=0;z<10;z++)fastTotal+=result.sizes[z];
+  if(result.eligible)fastEligible++;
+  slideRecentCounter(fastCounts,k,cfg.recentN);slideClashCounter(fastClashes,k);
+ }
+ var optimizedMs=performance.now()-t0;
+ if(legacyTotal!==fastTotal||legacyEligible!==fastEligible)throw Error('性能基准结果与原引擎不一致');
+ return {periods:n,legacyMs:Math.round(legacyMs*100)/100,optimizedMs:Math.round(optimizedMs*100)/100,speedup:optimizedMs>0?Math.round(legacyMs/optimizedMs*100)/100:0,parity:true};
+}
 function comboMasks(){
  var out=[];for(var i=0;i<5;i++)for(var j=i+1;j<5;j++)out.push({a:P[i],b:P[j],mask:(1<<i)|(1<<j)});
  return out;
 }
 async function backtestSimulation(n){
- var pairs=validPairs(),totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0;
+ var pairs=validPairs(),cfg=currentFilterSettings(),candidates=buildFilteredCandidates(cfg),recentN=cfg.recentN,totalCost=0,totalHits=0,hitPeriods=0,averageSizes=Array(10).fill(0),rows=[],end=historyRows.length,start=Math.max(0,end-n),miss=0,maxMiss=0,banTimeline=buildTransitionBanTimeline(end),recentCounts=createRecentCounter(start,recentN),clashCounts=createClashCounter(start);
  for(var i=start;i<end;i++){
-  var b=baseFor(historyRows.slice(0,i)),code=historyRows[i],e=info[Number(code)],sizes=sumCountsForPairs(b,pairs),cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
-  var eligible=!!e&&b.some(function(x){return x.n===Number(code)})&&!hasAnySelectedPair(code,pairs),wins=eligible?selectedSetIndices.reduce(function(a,j){return a+((e.tierMask&(1<<j))?1:0)},0):0;
+  var code=historyRows[i],e=info[Number(code)],evaluated=evaluatePeriod(i,banTimeline[i],recentCounts,recentN,pairs,null,candidates,cfg,clashCounts),sizes=evaluated.sizes,cost=sizes.reduce(function(a,x){return a+x},0)*STAKE;
+  var wins=evaluated.eligible&&e?selectedSetIndices.reduce(function(a,j){return a+((e.tierMask&(1<<j))?1:0)},0):0;
   totalCost+=cost;totalHits+=wins;if(wins){hitPeriods++;miss=0}else{miss++;maxMiss=Math.max(maxMiss,miss)}
   for(var t=0;t<10;t++)averageSizes[t]+=sizes[t];
   if(i>=end-30)rows.push([historyIssueAt(i),escapeHTML(code),wins+'注',nfmt(sizes.reduce(function(a,x){return a+x},0)),strmoney(cost)]);
+  slideRecentCounter(recentCounts,i,recentN);slideClashCounter(clashCounts,i);
   if((i-start)%5===0){get('s789BackStatus').textContent='按当前'+pairs.length+'组对数逐期回测：'+(i-start+1)+'/'+(end-start)+'期';await new Promise(function(done){setTimeout(done,0)})}
  }
  var period=end-start,prize=totalHits*PRIZE;
  showResults('当前所选'+pairs.length+'组对数 · 最近'+period+'期',[
   ['命中期数',hitPeriods+' / '+period+'期'],['中奖注数',totalHits+'注'],['累计投入',strmoney(totalCost)],['模拟奖金',strmoney(prize)],['模拟净收益',money(prize-totalCost)],['最长连续不中',maxMiss+'期'],['平均每期注数',nfmt(averageSizes.reduce(function(a,b){return a+b},0)/period)]
- ],'每一期只使用该期开奖前历史；排除开奖前最近750期出现过的完整前四位号码。当前所选对数全部同时生效：'+pairs.join('、')+'。每注0.1元，中奖按932元计算。',rows.reverse(),['期号','开奖','中奖注数','10套合计注数','当期投入']);
+ ],'每一期只使用该期开奖前历史；排除开奖前最近'+(recentN||0)+'期出现过的完整前四位号码。当前所选对数全部同时生效：'+pairs.join('、')+'。每注0.1元，中奖按932元计算。',rows.reverse(),['期号','开奖','中奖注数','10套合计注数','当期投入']);
 }
 function historyIssueAt(index){
- var rows=metadata&&metadata.draws,latest=rows&&rows.length?rows[rows.length-1]:null;
- var offset=historyRows.length-index-1;
- if(latest&&historyRows[historyRows.length-1]===latest.front4&&/^\d{7}$/.test(latest.issue||'')){
-  var n=Number(latest.issue.slice(4))-offset;
-  if(n>0&&n<=365)return latest.issue.slice(0,4)+String(n).padStart(3,'0');
- }
- return '历史第'+(index+1)+'条';
+ var indexed=window.__GS_HISTORY_INDEX;
+ if(Array.isArray(indexed)&&indexed[index]&&/^\d{7}$/.test(indexed[index].issue||''))return indexed[index].issue;
+ return '历史第'+(index+1)+'条（期号索引缺失）';
 }
 /* 事后条件随机：每期先看实际开奖号，随机选两组均未完整出现的对数。
    此计算使用当期未来信息，仅作理想化条件模拟；绝不可计入实盘回测。 */
@@ -336,7 +457,7 @@ function safeRandom(seed){
 async function backtestSafeRandom(n){
  var seed=Number(get('s789RandomSeed').value);
  if(!Number.isSafeInteger(seed)||seed<1||seed>4294967295)throw Error('随机种子须在1—4294967295之间。');
- var random=safeRandom(seed),combos=comboMasks(),end=historyRows.length,start=Math.max(0,end-n);
+ var random=safeRandom(seed),combos=comboMasks(),cfg=currentFilterSettings(),candidates=buildFilteredCandidates(cfg),end=historyRows.length,start=Math.max(0,end-n),banTimeline=buildTransitionBanTimeline(end),clashCounts=createClashCounter(start);
  var totalCost=0,totalPrize=0,totalHits=0,totalHitPeriods=0,totalGroups=0,byTier=Array(10).fill(0),byTierGroups=Array(10).fill(0),distribution=Array(11).fill(0),missStreak=0,hitStreak=0,maxMiss=0,maxHit=0,maxMissStart=-1,maxMissEnd=-1,maxHitStart=-1,maxHitEnd=-1;
  var outcomeStats=Array.from({length:11},function(){return {periods:0,tickets:0,cost:0,prize:0}}),tierStats=Array.from({length:10},function(){return {periods:0,tickets:0,cost:0,prize:0}}),combinationStats=Array.from({length:1024},function(){return {periods:0,cost:0,prize:0}});
  var records=[];
@@ -345,9 +466,9 @@ async function backtestSafeRandom(n){
   var safe=combos.filter(function(p){return !(p.mask&actualPairMask)});
   if(!safe.length)throw Error('历史第'+(i+1)+'期找不到两组排不中的对数。');
   var chosen=safe[Math.floor(random()*safe.length)];
-  var base=baseFor(historyRows.slice(0,i)),sizes=sumCountsForBase(base,chosen.mask);
+  var evaluated=evaluatePeriod(i,banTimeline[i],null,0,null,chosen.mask,candidates,cfg,clashCounts),sizes=evaluated.sizes;
   var nGroups=sizes.reduce(function(a,b){return a+b},0),cost=nGroups*STAKE;
-  var eligible=!!candidate&&base.some(function(e){return e.n===Number(actual)});
+  var eligible=!!candidate&&evaluated.eligible;
   var tiers=Array.from({length:10},function(_,j){return eligible&&selectedSetIndices.indexOf(j)>=0&&(candidate.tierMask&(1<<j))?1:0});
   var hits=tiers.reduce(function(a,b){return a+b},0),prize=hits*PRIZE,profit=prize-cost;
   distribution[hits]++;totalHits+=hits;totalGroups+=nGroups;totalCost+=cost;totalPrize+=prize;
@@ -362,6 +483,7 @@ async function backtestSafeRandom(n){
    if(missStreak>maxMiss){maxMiss=missStreak;maxMissEnd=i;maxMissStart=i-missStreak+1}
   }
   records.push({index:i,actual:actual,pairA:chosen.a,pairB:chosen.b,tiers:tiers,hits:hits,groups:nGroups,cost:cost,profit:profit,miss:hits?null:missReasons({asOfIndex:i,pairA:chosen.a,pairB:chosen.b,selectedSetIndices:selectedSetIndices.slice()},actual)});
+  slideClashCounter(clashCounts,i);
   if((i-start)%5===0){
    get('s789BackStatus').textContent='事后安全随机回测 '+(i-start+1)+'/'+(end-start)+'期…';
    await new Promise(function(resolve){setTimeout(resolve,0)});
@@ -428,16 +550,31 @@ function showResults(title,metrics,foot,rows,headers){
  get('s789BackNote').textContent=foot;
  get('s789BackTable').innerHTML='<thead><tr>'+headers.map(function(h){return '<th>'+escapeHTML(h)+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(row){return '<tr>'+row.map(function(v){return '<td class="s789-tabular">'+v+'</td>'}).join('')+'</tr>'}).join('')+'</tbody>';
 }
+async function setBacktestControlLock(locked){
+ var root=get(ROOT);if(!root)return;
+ if(locked){
+  if(backtestControlStates.length)return;
+  var controls=Array.from(root.querySelectorAll('input,select,textarea,button'));
+  ['s789BackN','s789BackMode','s789RandomSeed','s789Reroll','s789RunBack'].forEach(function(id){var el=get(id);if(el&&controls.indexOf(el)<0)controls.push(el)});
+  controls.forEach(function(el){backtestControlStates.push([el,el.disabled]);el.disabled=true});
+ }else{
+  backtestControlStates.forEach(function(entry){entry[0].disabled=entry[1]});
+  backtestControlStates=[];
+ }
+}
+var backtestControlStates=[];
 async function runBacktest(){
  if(busy)return;
- busy=true;get('s789RunBack').disabled=true;
+ busy=true;setBacktestControlLock(true);
  var n=Number(get('s789BackN').value),mode=get('s789BackMode').value;
  try{
+  if(!Number.isSafeInteger(n)||n<1||n>historyRows.length)throw Error('回测期数须为1至'+historyRows.length+'之间的整数。');
+  readFilterSettings();
   get('s789BackStatus').textContent='开始回测…';
   if(mode==='recorded'){backtestRecorded(n)}else if(mode==='safe-random'){await backtestSafeRandom(n)}else{await backtestSimulation(n)}
   get('s789BackStatus').textContent='回测完成。';
  }catch(e){get('s789BackStatus').textContent='回测失败：'+e.message}
- finally{busy=false;get('s789RunBack').disabled=false}
+ finally{setBacktestControlLock(false);busy=false}
 }
 function exportRecords(){
  var rows=saved(),payload={app:'观数知微',strategy:'custom-10-sets-shared-filter',exportedAt:new Date().toISOString(),records:rows};
@@ -451,18 +588,26 @@ function importRecords(file){
    if(!Array.isArray(incoming))throw Error('不是有效的选号备份。');
    var items=saved(),num=0;
    incoming.forEach(function(r){
-    if(!r||!Number.isInteger(r.asOfIndex)||!Array.isArray(r.poolBits)||(r.poolBits.length!==3&&r.poolBits.length!==10)||r.poolBits.some(function(t){return typeof t!=='string'||t.length>6000})||!Array.isArray(r.counts)||(r.counts.length!==3&&r.counts.length!==10)||!((Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length>=1&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length<=5&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).every(function(p){return /^\d\d$/.test(p)&&p[0]!==p[1]}))||items.some(function(t){return t.asOfIndex===r.asOfIndex}))return;
-    items.push({version:1,asOfIndex:r.asOfIndex,issue:String(r.issue||'历史第'+(r.asOfIndex+1)+'条'),baseLast:String(r.baseLast||''),pairs:(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)),pairA:r.pairA||r.pairs[0],pairB:r.pairB||r.pairs[1]||r.pairs[0],filters:r.filters&&Number.isInteger(r.filters.sumMin)&&Number.isInteger(r.filters.sumMax)?r.filters:null,counts:r.counts,poolBits:r.poolBits,createdAt:r.createdAt,origin:'imported',selectedSetIndices:Array.isArray(r.selectedSetIndices)?r.selectedSetIndices.slice():[0,1,2],setDigits:Array.isArray(r.setDigits)?r.setDigits:[],rule:r.rule||'custom10-shared-filter',stake:STAKE,prize:PRIZE});num++;
+    if(!validRecordShape(r)||!Number.isInteger(r.asOfIndex)||!Array.isArray(r.poolBits)||(r.poolBits.length<1||r.poolBits.length>10)||r.poolBits.some(function(t){return typeof t!=='string'||t.length>6000})||!Array.isArray(r.counts)||(r.counts.length<1||r.counts.length>10)||!((Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length>=1&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).length<=5&&(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)).every(function(p){return /^\d\d$/.test(p)&&p[0]!==p[1]}))||items.some(function(t){return t.asOfIndex===r.asOfIndex}))return;
+    items.push({version:1,asOfIndex:r.asOfIndex,issue:String(r.issue||'历史第'+(r.asOfIndex+1)+'条'),baseLast:String(r.baseLast||''),baseFingerprint:r.baseFingerprint||null,pairs:(Array.isArray(r.pairs)?r.pairs:[r.pairA,r.pairB].filter(Boolean)),pairA:r.pairA||r.pairs[0],pairB:r.pairB||r.pairs[1]||r.pairs[0],filters:r.filters&&Number.isInteger(r.filters.sumMin)&&Number.isInteger(r.filters.sumMax)?r.filters:null,counts:r.counts,poolBits:r.poolBits,createdAt:r.createdAt,origin:'imported',selectedSetIndices:Array.isArray(r.selectedSetIndices)?r.selectedSetIndices.slice():[0,1,2],setDigits:Array.isArray(r.setDigits)?r.setDigits:[],rule:r.rule||'custom10-shared-filter',stake:STAKE,prize:PRIZE});num++;
    });
    store(items);recentRecords=items;updateInputs();renderRecords();setStatus('成功导入'+num+'条记录。外部导入的历史期次仅用于核对，不列为本机原始记录。','ok');
   }catch(e){setStatus('导入失败：'+e.message,'error')}
  };fr.readAsText(file);
 }
+function fingerprintRows(rows){
+ var h=2166136261;
+ for(var i=0;i<rows.length;i++){
+  var s=String(rows[i]);
+  for(var j=0;j<s.length;j++)h=Math.imul(h^s.charCodeAt(j),16777619);
+ }
+ return (h>>>0).toString(16);
+}
 function onHistoryChange(hist,meta){
  if(!Array.isArray(hist)||hist.length<20)return;
- var key=hist.length+'|'+hist.slice(-10).join('/');
+ var fingerprint=fingerprintRows(hist),key=hist.length+'|'+fingerprint;
  if(ready&&key===lastHistoryKey){metadata=meta||metadata;get('s789Issue').textContent=currentIssue();return;}
- lastHistoryKey=key;historyRows=hist.slice();metadata=meta||null;window.__GS_HISTORY_SNAPSHOT=historyRows.slice();nowBaseKey='';ready=true;recentRecords=saved();if(window.ExperimentalFourth&&window.ExperimentalFourth.onHistoryChange)window.ExperimentalFourth.onHistoryChange(historyRows);
+ lastHistoryKey=key;historyFingerprint=fingerprint;historyRows=hist.slice();metadata=meta||null;window.__GS_HISTORY_SNAPSHOT=historyRows.slice();nowBaseKey='';ready=true;recentRecords=saved();if(window.ExperimentalFourth&&window.ExperimentalFourth.onHistoryChange)window.ExperimentalFourth.onHistoryChange(historyRows);
  updateInputs();renderRecords();
 }
 function init(){
@@ -512,7 +657,7 @@ function init(){
  get('s789Export').onclick=exportRecords;
  get('s789Import').onclick=function(){get('s789ImportFile').click()};
  get('s789ImportFile').onchange=function(){if(this.files&&this.files[0])importRecords(this.files[0]);this.value=''};
- window.Strategy789={onHistoryChange:onHistoryChange};
+ window.Strategy789={onHistoryChange:onHistoryChange,runEngineSelfTest:engineSelfTest,runEngineBenchmark:engineBenchmark};
  try{if(typeof history!=='undefined'&&Array.isArray(history))onHistoryChange(history,typeof autoMeta!=='undefined'?autoMeta:null)}catch(e){setStatus('等待网站历史数据：'+e.message,'error')}
 }
 

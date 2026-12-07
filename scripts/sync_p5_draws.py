@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASE_FILE = ROOT / "data/history-front4-export-7798.txt"
 AUTO_FILE = ROOT / "data/draws-auto.json"
+INDEX_FILE = ROOT / "data/history-index.json"
 SOURCE_URL = "https://raw.githubusercontent.com/BrookeMa/pl5-data/main/pl5_5digit.csv"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (compatible; GuanshuZhiwei-P5-Sync/1.0)",
@@ -56,53 +57,63 @@ def main():
     if len(base) != 7798:
         raise RuntimeError(f"基础历史文件条数异常：{len(base)}，预期 7798；拒绝同步")
 
-    old = json.loads(AUTO_FILE.read_text(encoding="utf-8")) if AUTO_FILE.exists() else {"draws": []}
-    old_draws = old.get("draws", [])
-    if not isinstance(old_draws, list):
-        raise RuntimeError("自动数据结构异常，拒绝更新")
-
+    old_index = json.loads(INDEX_FILE.read_text(encoding="utf-8")) if INDEX_FILE.exists() else {}
+    old_auto = json.loads(AUTO_FILE.read_text(encoding="utf-8")) if AUTO_FILE.exists() else {}
     source = fetch_source()
     source_front4 = [r["number"][:4] for r in source]
-    anchor = (base + [str(r.get("number", ""))[:4] for r in old_draws])[-12:]
-    anchor_start = None
-    for i in range(len(source_front4) - len(anchor) + 1):
-        if source_front4[i:i + len(anchor)] == anchor:
-            anchor_start = i
-    if anchor_start is None:
-        raise RuntimeError("第三方数据无法与网站现有历史连续12期对齐，拒绝更新")
+    if len(source) < len(base):
+        raise RuntimeError("官方来源记录少于网站基础历史，拒绝同步")
+    mismatches = [
+        (i, base[i], source_front4[i], source[i]["issue"])
+        for i in range(len(base)) if base[i] != source_front4[i]
+    ]
+    if mismatches:
+        sample = mismatches[:5]
+        raise RuntimeError(f"基础历史与官方来源逐期对照失败：{sample}；拒绝覆盖")
 
-    new_rows = source[anchor_start + len(anchor):]
-    old_by_issue = {str(r["issue"]): r for r in old_draws if isinstance(r, dict) and r.get("issue")}
-    for row in new_rows:
-        old_by_issue[row["issue"]] = row
-    merged = sorted(old_by_issue.values(), key=lambda r: int(str(r["issue"])))
+    # The full index is authoritative for history, dates and issue labels.
+    index_draws = [{**row, "front4": row["number"][:4]} for row in source]
+    index_same = old_index.get("draws") == index_draws
+    index_output = {
+        "source": "BrookeMa/pl5-data public mirror of 17500.cn",
+        "sourceUrl": SOURCE_URL,
+        "generatedAt": old_index.get("generatedAt") if index_same else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "count": len(source),
+        "firstIssue": source[0]["issue"],
+        "latestIssue": source[-1]["issue"],
+        "draws": index_draws,
+    }
 
-    seen = set()
-    previous = 0
-    for row in merged:
-        issue, number = str(row.get("issue", "")), str(row.get("number", ""))
-        if not re.fullmatch(r"\d{7}", issue) or not re.fullmatch(r"\d{5}", number):
-            raise RuntimeError("增量记录格式异常，拒绝写入")
-        if issue in seen or int(issue) <= previous:
-            raise RuntimeError("增量记录期号重复或倒序，拒绝写入")
-        seen.add(issue)
-        previous = int(issue)
-
+    # Keep the existing 7,798-row text baseline unchanged. Everything after
+    # that verified prefix is the issue-labelled incremental tail.
+    incremental = source[len(base):]
     latest = source[-1]
-    output = {
+    auto_same = (
+        old_auto.get("draws") == incremental
+        and old_auto.get("latestIssue") == latest["issue"]
+        and old_auto.get("latestNumber") == latest["number"]
+        and old_auto.get("latestDate") == latest["date"]
+    )
+    auto_output = {
         "source": "17500.cn 排列五历史数据镜像（GitHub 自动同步）",
         "sourceUrl": SOURCE_URL,
         "game": "排列五",
-        "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "updatedAt": old_auto.get("updatedAt") if auto_same else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "latestIssue": latest["issue"],
         "latestDate": latest["date"],
         "latestNumber": latest["number"],
         "baseAnchor": base[-12:],
-        "draws": merged,
+        "draws": incremental,
     }
-    AUTO_FILE.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"同步成功：新增/累计增量 {len(merged)} 条；最新 {latest['issue']} {latest['date']} {latest['number']}")
-    print(f"数据来源：{SOURCE_URL}")
 
+    index_text = json.dumps(index_output, ensure_ascii=False, indent=2) + "\n"
+    auto_text = json.dumps(auto_output, ensure_ascii=False, indent=2) + "\n"
+    if not INDEX_FILE.exists() or INDEX_FILE.read_text(encoding="utf-8") != index_text:
+        INDEX_FILE.write_text(index_text, encoding="utf-8")
+    if not AUTO_FILE.exists() or AUTO_FILE.read_text(encoding="utf-8") != auto_text:
+        AUTO_FILE.write_text(auto_text, encoding="utf-8")
+    print(f"官方历史核验通过：基础 {len(base)} 条 + 增量 {len(incremental)} 条 = {len(source)} 条")
+    print(f"最新开奖：{latest['issue']} {latest['date']} {latest['number']}")
+    print(f"来源：{SOURCE_URL}")
 if __name__ == "__main__":
     main()

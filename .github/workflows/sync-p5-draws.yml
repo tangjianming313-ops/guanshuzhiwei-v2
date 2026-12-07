@@ -27,12 +27,12 @@ jobs:
         run: python scripts/sync_p5_draws.py
       - name: Commit updated draw data
         run: |
-          if git diff --quiet -- data/draws-auto.json; then
+          if git diff --quiet -- data/draws-auto.json data/history-index.json; then
             echo "No new draw data."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/draws-auto.json
+          git add data/draws-auto.json data/history-index.json
           git commit -m "Sync P5 draw results"
           git push

@@ -1,0 +1,115 @@
+import { chromium } from 'playwright';
+
+const browser = await chromium.launch({ headless: true });
+const errors = [];
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  page.on('pageerror', error => errors.push('pageerror: ' + error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push('console: ' + message.text());
+  });
+  const response = await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle', timeout: 30000 });
+  if (!response || !response.ok()) throw new Error('主页 HTTP 响应异常');
+  await page.waitForFunction(() => {
+    const value = document.querySelector('#overviewCount')?.textContent?.trim();
+    return value && value !== '读取中' && value !== '加载失败';
+  }, { timeout: 30000 });
+
+  const count = await page.locator('#overviewCount').innerText();
+  if (count !== '7,801') throw new Error('历史索引期数不正确：' + count);
+  const strayEscape = await page.evaluate(() => document.body.innerText.includes(String.fromCharCode(92) + 'n'));
+  if (strayEscape) throw new Error('页面出现未处理的转义字符');
+  const indexCheck = await page.evaluate(() => ({
+    count: window.__GS_HISTORY_INDEX?.length,
+    first: window.__GS_HISTORY_INDEX?.[0]?.issue,
+    latest: window.__GS_HISTORY_INDEX?.at(-1)?.issue,
+    lastNumber: window.__GS_HISTORY_INDEX?.at(-1)?.number,
+    rows: window.__GS_HISTORY_SNAPSHOT?.length
+  }));
+  if (indexCheck.count !== 7801 || indexCheck.rows !== 7801 || indexCheck.first !== '2004001' || indexCheck.latest !== '2026326' || indexCheck.lastNumber !== '21529') {
+    throw new Error('完整历史期号索引核验失败：' + JSON.stringify(indexCheck));
+  }
+  if (await page.locator('#s789PairGrid').count() !== 1) throw new Error('排码主面板缺失');
+
+  if (!(await page.locator('#strategy789').evaluate(el => getComputedStyle(el).display === 'none'))) {
+    throw new Error('默认导航状态异常：排码页应在切换前隐藏');
+  }
+  await page.locator('[data-page="strategy789"]').click();
+  if (!(await page.locator('#strategy789').evaluate(el => el.classList.contains('active') && getComputedStyle(el).display !== 'none'))) {
+    throw new Error('排码页面无法显示');
+  }
+  if (await page.locator('.page.active').count() !== 1) throw new Error('主导航必须且只能显示一个页面');
+  const patternCount = await page.locator('.s789-pattern-option').count();
+  const patternStyle = await page.locator('.s789-pattern-option').first().evaluate(el => ({
+    labelDisplay: getComputedStyle(el).display,
+    checkboxWidth: getComputedStyle(el.querySelector('input')).width,
+    checkboxHeight: getComputedStyle(el.querySelector('input')).height,
+    stylesheet: document.querySelector('link[href*="strategy789.css"]')?.getAttribute('href')
+  }));
+  console.log('Filter controls:', JSON.stringify({ patternCount, patternStyle }));
+  if (patternCount !== 32 || patternStyle.labelDisplay !== 'flex' || patternStyle.checkboxWidth !== '16px' || patternStyle.checkboxHeight !== '16px') {
+    throw new Error('筛选复选框布局未应用预期样式：' + JSON.stringify({ patternCount, patternStyle }));
+  }
+  await page.screenshot({ path: 'artifacts/strategy-mobile.png', fullPage: true });
+
+  for (let pos = 0; pos < 4; pos++) {
+    await page.locator('.s789-position-input[data-set="0"][data-pos="' + pos + '"]').fill('0123456789');
+  }
+  await page.locator('#s789Digit0').selectOption('0');
+  await page.locator('#s789Digit1').selectOption('5');
+  await page.locator('#s789Digit2').selectOption('1');
+  await page.locator('#s789Digit3').selectOption('6');
+  await page.locator('#s789Preview').click();
+  await page.waitForFunction(() => document.querySelector('#s789Status')?.textContent?.includes('预览已完成'));
+  const parity = await page.evaluate(() => window.Strategy789.runEngineSelfTest());
+  if (parity.failures.length || parity.checks !== 24) throw new Error('优化回测引擎与原始算法不一致：' + JSON.stringify(parity));
+  console.log('Backtest engine parity:', JSON.stringify(parity));
+  const engineBenchmark = await page.evaluate(() => window.Strategy789.runEngineBenchmark(200));
+  if (!engineBenchmark.parity || engineBenchmark.periods !== 200) throw new Error('回测引擎性能基准未通过：' + JSON.stringify(engineBenchmark));
+  console.log('Legacy vs fused engine benchmark:', JSON.stringify(engineBenchmark));
+
+  await page.locator('[data-page="backtest"]').click();
+  await page.locator('#s789BackN').selectOption('200');
+  await page.locator('#s789BackMode').selectOption('simulation');
+  const benchmarkStart = await page.evaluate(() => performance.now());
+  await page.locator('#s789RunBack').click();
+  await page.waitForFunction(() => document.querySelector('#s789BackStatus')?.textContent === '回测完成。', { timeout: 60000 });
+  const benchmarkMs = await page.evaluate(start => performance.now() - start, benchmarkStart);
+  if (!(await page.locator('#s789BackTitle').innerText()).includes('最近200期')) throw new Error('正常逐期回测没有生成结果');
+  console.log('200-period simulation benchmark ms:', Math.round(benchmarkMs));
+
+  await page.locator('#s789BackN').selectOption('30');
+  await page.locator('#s789BackMode').selectOption('safe-random');
+  await page.locator('#s789RunBack').click();
+  await page.waitForFunction(() => document.querySelector('#s789BackStatus')?.textContent === '回测完成。', { timeout: 60000 });
+  if (!(await page.locator('#s789BackTitle').innerText()).includes('事后安全随机')) throw new Error('事后条件模拟没有生成结果');
+
+  await page.locator('[data-page="strategy789"]').click();
+  const saveButton = page.locator('#s789Save');
+  await saveButton.click();
+  if (!(await page.locator('#s789RecordRows').innerText()).includes('待开奖')) throw new Error('本机记录保存失败');
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#s789Export').click();
+  const backup = await downloadPromise;
+  if (!backup.suggestedFilename().endsWith('.json')) throw new Error('记录备份导出失败');
+
+  await page.locator('[data-page="backtest"]').click();
+  if (!(await page.locator('#backtest').evaluate(el => el.classList.contains('active')))) {
+    throw new Error('回测页面导航失败');
+  }
+
+  await page.locator('[data-page="history"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('#historyList .history-item').length > 0);
+  const latestHistoryLabel = await page.locator('#historyList .history-item').first().locator('small').innerText();
+  if (latestHistoryLabel !== '2026326 · 2026-12-06') throw new Error('历史页面期号标签不准确：' + latestHistoryLabel);
+  await page.screenshot({ path: 'artifacts/history-mobile.png', fullPage: true });
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator('[data-page="strategy789"]').click();
+  await page.screenshot({ path: 'artifacts/strategy-desktop.png', fullPage: true });
+
+  if (errors.length) throw new Error('浏览器运行时错误：\n' + errors.join('\n'));
+  console.log('Browser smoke test passed. Loaded history rows: ' + count);
+} finally {
+  await browser.close();
+}
