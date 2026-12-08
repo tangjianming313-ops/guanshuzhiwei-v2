@@ -1,10 +1,10 @@
 {
   "source": "BrookeMa/pl5-data public mirror of 17500.cn",
   "sourceUrl": "https://raw.githubusercontent.com/BrookeMa/pl5-data/main/pl5_5digit.csv",
-  "generatedAt": "2026-12-07T00:00:00Z",
-  "count": 7801,
+  "generatedAt": "2026-12-08T02:40:33Z",
+  "count": 7802,
   "firstIssue": "2004001",
-  "latestIssue": "2026326",
+  "latestIssue": "2026327",
   "draws": [
     {
       "issue": "2004001",
@@ -46811,6 +46811,12 @@
       "date": "2026-12-06",
       "number": "21529",
       "front4": "2152"
+    },
+    {
+      "issue": "2026327",
+      "date": "2026-12-07",
+      "number": "97011",
+      "front4": "9701"
     }
   ]
 }
