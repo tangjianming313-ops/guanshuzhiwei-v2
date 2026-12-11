@@ -15,6 +15,15 @@ try {
     return value && value !== '读取中' && value !== '加载失败';
   }, { timeout: 30000 });
 
+  if (!(await page.locator('#v3lab').evaluate(el => el.classList.contains('active') && getComputedStyle(el).display !== 'none'))) {
+    throw new Error('V3统一引擎必须作为默认主工作台显示');
+  }
+  if (!(await page.locator('[data-page="v3lab"]').evaluate(el => el.classList.contains('active')))) {
+    throw new Error('默认导航没有选中V3主工作台');
+  }
+  if (!(await page.locator('#strategy789').evaluate(el => getComputedStyle(el).display === 'none'))) {
+    throw new Error('V2旧版排码页面应保留但默认隐藏');
+  }
   const count = await page.locator('#overviewCount').innerText();
   const expectedHistory = await page.evaluate(async () => {
     const response = await fetch('./data/history-index.json');
