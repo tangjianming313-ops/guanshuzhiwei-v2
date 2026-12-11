@@ -272,7 +272,7 @@ function runBacktest(){
  const options={periods,stake,prize,pairsByIndex:useRecorded?recordedPairsByIndex:{},configByIndex:useRecorded?recordedConfigsByIndex:{}};
  $('v3BackStatus').textContent='正在启动后台回测…';$('v3BackExport').disabled=true;button.disabled=true;
  let worker=null;
- try{if(typeof Worker==='function')worker=new Worker('./v3-backtest-worker.js?v=5')}catch(_){}
+ try{if(typeof Worker==='function')worker=new Worker('./v3-backtest-worker.js?v=6')}catch(_){}
  if(!worker){
   try{renderBacktest(Engine.backtest(history,config,sets,options))}
   catch(e){$('v3BackStatus').textContent=e.message;$('v3BackExport').disabled=true}
