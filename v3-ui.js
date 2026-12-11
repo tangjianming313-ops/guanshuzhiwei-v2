@@ -140,12 +140,14 @@ function renderBacktest(result){
   ['未命中期数',result.noHitPeriods+'期'],
   ['最长连续未命中',result.maxNoHitStreak+'期'],
   ['单期最多命中',result.maxSetsHitPerDraw+'套'],
-  ['累计命中套数',result.totalSetHits+'套'],\n  ['使用存档对数',result.recordedPairPeriods+'期'],
+  ['累计命中套数',result.totalSetHits+'套'],
+  ['使用存档对数',result.recordedPairPeriods+'期'],
   ['模拟净收益',(result.netProfit>=0?'+':'-')+'¥'+Math.abs(result.netProfit).toFixed(2)]
  ].map(item=>'<div class="v3-stat"><small>'+item[0]+'</small><strong>'+item[1]+'</strong></div>').join('');
  const rows=result.draws.slice(-20).reverse();
  $('v3BackTable').innerHTML='<thead><tr><th>历史序号</th><th>真实号</th><th>规则结果</th><th>命中套数</th><th>说明</th></tr></thead><tbody>'+rows.map(row=>{
-  const outcome=row.hitSetIndices.map(i=>sets[i]&&sets[i].name||'方案'+(i+1)).join('、')||(row.missReasons.length?row.missReasons.map(r=>r.label).join('、'):'未覆盖方案');\n  const note=(row.pairsUsed&&row.pairsUsed.length?'对数 '+row.pairsUsed.join('/')+'；':'')+outcome;
+  const outcome=row.hitSetIndices.map(i=>sets[i]&&sets[i].name||'方案'+(i+1)).join('、')||(row.missReasons.length?row.missReasons.map(r=>r.label).join('、'):'未覆盖方案');
+  const note=(row.pairsUsed&&row.pairsUsed.length?'对数 '+row.pairsUsed.join('/')+'；':'')+outcome;
   return '<tr><td>'+(row.index+1)+'</td><td><b>'+row.actual+'</b></td><td>'+(row.hit?'命中':row.ruleRetained?'未覆盖':'规则排除')+'</td><td>'+row.setsHit+'</td><td>'+escapeHtml(note)+'</td></tr>';
  }).join('')+'</tbody>';
  $('v3BackStatus').textContent='逐期回测完成：第'+(result.startIndex+1)+'条至第'+history.length+'条。每期只使用当期之前的历史。';
@@ -158,7 +160,9 @@ function runBacktest(){
   periods=Number($('v3BackPeriods').value);stake=Number($('v3BackStake').value);prize=Number($('v3BackPrize').value);
   if(!Number.isFinite(stake)||stake<0||!Number.isFinite(prize)||prize<0)throw Error('单注金额与模拟返奖必须为非负数字');
  }catch(e){$('v3BackStatus').textContent=e.message;return}
- const button=$('v3RunBacktest');\n refreshRecordedPairs();\n const options={periods,stake,prize,pairsByIndex:$('v3BackUseRecordedPairs').checked?recordedPairsByIndex:{}};
+ const button=$('v3RunBacktest');
+ refreshRecordedPairs();
+ const options={periods,stake,prize,pairsByIndex:$('v3BackUseRecordedPairs').checked?recordedPairsByIndex:{}};
  $('v3BackStatus').textContent='正在启动后台回测…';$('v3BackExport').disabled=true;button.disabled=true;
  let worker=null;
  try{if(typeof Worker==='function')worker=new Worker('./v3-backtest-worker.js')}catch(_){}
