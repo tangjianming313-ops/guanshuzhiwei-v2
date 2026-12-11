@@ -77,17 +77,25 @@
       return String(lowest).padStart(2, '0');
     });
   }
-  function evaluateCode(rawCode, rawHistory, rawConfig) {
-    const code = normalizeCode(rawCode);
+  function buildContext(rawHistory, rawConfig) {
     const history = normalizeHistory(rawHistory || []);
     const config = mergeConfig(rawConfig);
     const rules = config.rules;
+    const recentN = Math.max(0, Math.floor(Number(rules.recentExact.periods) || 0));
+    const positionalN = Math.max(0, Math.floor(Number(rules.positionalClash.periods) || 0));
+    return {
+      history, config, rules,
+      recentSet: rules.recentExact.enabled && recentN > 0 ? new Set(history.slice(-recentN)) : null,
+      positionalRows: rules.positionalClash.enabled && positionalN > 0 ? history.slice(-positionalN) : [],
+      transitionBans: rules.transition6.enabled ? transitionBans(history) : null
+    };
+  }
+  function evaluateWithContext(code, context) {
+    const rules = context.rules;
     const reasons = [];
     const sum = code.split('').reduce((total, digit) => total + Number(digit), 0);
-
-    if (rules.recentExact.enabled && Number(rules.recentExact.periods) > 0) {
-      const n = Math.max(0, Math.floor(Number(rules.recentExact.periods) || 0));
-      if (history.slice(-n).includes(code)) reasons.push({ rule:'recentExact', label:'最近历史号码', detail:'最近'+n+'期出现过完全相同号码' });
+    if (context.recentSet && context.recentSet.has(code)) {
+      reasons.push({ rule:'recentExact', label:'最近历史号码', detail:'最近'+rules.recentExact.periods+'期出现过完全相同号码' });
     }
     if (rules.sumRange.enabled && (sum < Number(rules.sumRange.min) || sum > Number(rules.sumRange.max))) {
       reasons.push({ rule:'sumRange', label:'和值范围', detail:'和值'+sum+'不在'+rules.sumRange.min+'–'+rules.sumRange.max+'范围内' });
@@ -109,44 +117,42 @@
          (rules.straightRuns.descending && hasStraight(code, -1)))) {
       reasons.push({ rule:'straightRuns', label:'三连顺', detail:'号码含连续三位顺序递增或递减' });
     }
-    if (rules.positionalClash.enabled && history.length) {
-      const n = Math.max(0, Math.floor(Number(rules.positionalClash.periods) || 0));
+    if (context.positionalRows.length) {
       const required = Math.max(1, Math.min(4, Math.floor(Number(rules.positionalClash.matches) || 3)));
-      const clash = history.slice(-n).some(previous => {
+      const clash = context.positionalRows.some(previous => {
         let same = 0;
         for (let i=0; i<4; i++) if (previous[i] === code[i]) same++;
         return same >= required;
       });
-      if (n > 0 && clash) reasons.push({ rule:'positionalClash', label:'近期同位', detail:'最近'+n+'期内有至少'+required+'位同位置相同' });
+      if (clash) reasons.push({ rule:'positionalClash', label:'近期同位', detail:'最近'+rules.positionalClash.periods+'期内有至少'+required+'位同位置相同' });
     }
     if (rules.manualPairs.enabled) {
       const pairs = (rules.manualPairs.pairs || []).map(pair => String(pair));
       const hit = pairs.find(pair => /^\\d{2}$/.test(pair) && pair[0] !== pair[1] && code.includes(pair[0]) && code.includes(pair[1]));
       if (hit) reasons.push({ rule:'manualPairs', label:'人工对数', detail:'号码同时包含对数'+hit });
     }
-    if (rules.transition6.enabled) {
-      const bans = transitionBans(history);
-      if (bans) {
-        const hit = POSITIONS.findIndex(([a,b], index) => code[a]+code[b] === bans[index]);
-        if (hit >= 0) reasons.push({ rule:'transition6', label:'六位置低频转移', detail:POSITIONS[hit][2]+'位置对低频后继为'+bans[hit] });
-      }
+    if (context.transitionBans) {
+      const hit = POSITIONS.findIndex(([a,b], index) => code[a]+code[b] === context.transitionBans[index]);
+      if (hit >= 0) reasons.push({ rule:'transition6', label:'六位置低频转移', detail:POSITIONS[hit][2]+'位置对低频后继为'+context.transitionBans[hit] });
     }
     return { code, kept: reasons.length === 0, reasons, sum, oddPattern:odd, bigPattern:big, repeatShape:shape };
+  }
+  function evaluateCode(rawCode, rawHistory, rawConfig) {
+    return evaluateWithContext(normalizeCode(rawCode), buildContext(rawHistory, rawConfig));
   }
   function evaluateSet(code, set) {
     if (!set || !Array.isArray(set.digits) || set.digits.length !== 4) return false;
     return code.split('').every((digit, position) => String(set.digits[position] || '').includes(digit));
   }
   function generate(rawHistory, rawConfig, sets) {
-    const history = normalizeHistory(rawHistory || []);
-    const config = mergeConfig(rawConfig);
+    const context = buildContext(rawHistory || [], rawConfig);
     const selectedSets = Array.isArray(sets) ? sets : [];
     const kept = [];
     const excludedByRule = Object.create(null);
     let uniqueExcluded = 0;
     for (let n=0; n<ALL_CODES; n++) {
       const code = String(n).padStart(4, '0');
-      const result = evaluateCode(code, history, config);
+      const result = evaluateWithContext(code, context);
       if (result.reasons.length) {
         uniqueExcluded++;
         result.reasons.forEach(reason => { excludedByRule[reason.rule] = (excludedByRule[reason.rule] || 0) + 1; });
@@ -157,7 +163,7 @@
     }
     return {
       total: ALL_CODES, keptCount: kept.length, excludedCount: uniqueExcluded,
-      kept, excludedByRule, config
+      kept, excludedByRule, config: context.config
     };
   }
   function analyzeActual(code, history, config) { return evaluateCode(code, history, config); }
