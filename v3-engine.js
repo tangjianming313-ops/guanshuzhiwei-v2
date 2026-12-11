@@ -287,11 +287,45 @@
       stake, prize, investment, payout, netProfit:payout-investment
     };
   }
+  function historyFingerprint(rows) {
+    let hash = 2166136261;
+    for (let i=0; i<rows.length; i++) {
+      const value = String(rows[i]);
+      for (let j=0; j<value.length; j++) hash = Math.imul(hash ^ value.charCodeAt(j), 16777619);
+    }
+    return (hash >>> 0).toString(16);
+  }
+  function validatePairSnapshots(rawHistory, rawRecords) {
+    const history = normalizeHistory(rawHistory || []);
+    const records = Array.isArray(rawRecords) ? rawRecords : [];
+    const pairsByIndex = Object.create(null);
+    const acceptedRecords = [];
+    const rejectedByReason = Object.create(null);
+    function reject(reason) { rejectedByReason[reason] = (rejectedByReason[reason] || 0) + 1; }
+    records.forEach(record => {
+      if (!record || typeof record !== 'object') { reject('invalid-record'); return; }
+      const index = Number(record.asOfIndex);
+      if (!Number.isInteger(index) || index < 1 || index >= history.length) { reject('invalid-index'); return; }
+      if (history[index - 1] !== String(record.baseLast || '')) { reject('base-last-mismatch'); return; }
+      if (record.baseFingerprint && historyFingerprint(history.slice(0, index)) !== String(record.baseFingerprint)) { reject('fingerprint-mismatch'); return; }
+      const pairs = Array.isArray(record.pairs) ? record.pairs : [record.pairA, record.pairB].filter(Boolean);
+      if (!pairs.length || pairs.length > 5 || !pairs.every(pair => typeof pair === 'string' && /^\\d{2}$/.test(pair) && pair[0] !== pair[1])) { reject('invalid-pairs'); return; }
+      if (pairsByIndex[index]) { reject('duplicate-index'); return; }
+      pairsByIndex[index] = pairs.slice();
+      acceptedRecords.push({ index, pairs:pairs.slice(), issue:String(record.issue || ''), createdAt:String(record.createdAt || '') });
+    });
+    return {
+      pairsByIndex, acceptedRecords, totalCount:records.length,
+      acceptedCount:acceptedRecords.length,
+      rejectedCount:records.length-acceptedRecords.length,
+      rejectedByReason
+    };
+  }
   function analyzeActual(code, history, config) { return evaluateCode(code, history, config); }
 
   return {
     version:3, positions:POSITIONS.map(item => item.slice()), allCodes:ALL_CODES,
     createDefaultConfig, mergeConfig, normalizeCode, normalizeHistory,
-    repeatShape, transitionBans, evaluateCode, evaluateSet, generate, backtest, analyzeActual
+    repeatShape, transitionBans, evaluateCode, evaluateSet, generate, backtest, validatePairSnapshots, analyzeActual
   };
 });
