@@ -2,7 +2,7 @@ name: JavaScript and data pipeline checks
 
 on:
   push:
-    branches: ["main", "engineering/**"]
+    branches: ["main", "engineering/**", "feature/**"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -25,6 +25,8 @@ jobs:
           node --check app.js
           node --check strategy789.js
           node --check transition6.js
+          node --check v3-engine.js
+          node --test tests/v3-engine.test.cjs
       - name: Check Python sync and history test syntax
         run: python -m py_compile scripts/sync_p5_draws.py tests/test_history_data.py
       - name: Verify historical data integrity
