@@ -123,6 +123,13 @@ try {
   await page.locator('[data-page="strategy789"]').click();
   await page.screenshot({ path: 'artifacts/strategy-desktop.png', fullPage: true });
 
+  await page.locator('[data-page="v3lab"]').click();
+  await page.waitForFunction(() => document.querySelector('#v3Remaining')?.textContent?.trim() !== '—', { timeout: 30000 });
+  if (await page.locator('#v3RuleList .v3-rule').count() !== 9) throw new Error('V3规则面板数量不正确');
+  if (await page.locator('#v3Sets .v3-set').count() < 1) throw new Error('V3动态方案面板缺失');
+  await page.locator('#v3InspectCode').fill('9701');
+  await page.locator('#v3Inspect').click();
+  if (!(await page.locator('#v3InspectResult').innerText()).trim()) throw new Error('V3单号排除原因查询无结果');
   if (errors.length) throw new Error('浏览器运行时错误：\n' + errors.join('\n'));
   console.log('Browser smoke test passed. Loaded history rows: ' + count);
 } finally {
