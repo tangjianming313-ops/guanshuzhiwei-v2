@@ -3,7 +3,7 @@
 const Engine=window.GSZWV3Engine;
 if(!Engine)return;
 const $=id=>document.getElementById(id);
-const CONFIG_KEY='gszw-v3-config-v1',SETS_KEY='gszw-v3-sets-v1';
+const CONFIG_KEY='gszw-v3-config-v1',SETS_KEY='gszw-v3-sets-v1',V2_PAIR_KEY='gszw-strategy789-picks-v1',V3_PAIR_KEY='gszw-v3-pair-snapshots-v1';
 let history=[],config=loadConfig(),sets=loadSets(),lastResult=null,lastBacktest=null,recordedPairsByIndex={},recordedPairAudit=null;
 const RULES=[
  ['recentExact','最近N期完全号码','排除最近窗口内出现过的完整四位号码。'],
@@ -88,14 +88,63 @@ function readControls(){
  for(const id of ['oddPatterns','bigPatterns'])if(next.rules[id].excluded.some(p=>!/^[01]{4}$/.test(p)))throw Error('单双／大小模式必须是4位0或1，例如1111');
  return next;
 }
+function readAllPairRecords(){
+ const records=[];let storageErrors=0;
+ [V2_PAIR_KEY,V3_PAIR_KEY].forEach(key=>{
+  try{const value=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(value))records.push(...value);else storageErrors++}
+  catch(_){storageErrors++}
+ });
+ return {records,storageErrors};
+}
+function validPairList(pairs){
+ if(!Array.isArray(pairs)||pairs.length<1||pairs.length>5||!pairs.every(pair=>typeof pair==='string'&&/^\\d{2}$/.test(pair)&&pair[0]!==pair[1]))return false;
+ return new Set(pairs.map(pair=>pair.split('').sort().join(''))).size===pairs.length;
+}
 function readRecordedPairs(){
- try{
-  const records=JSON.parse(localStorage.getItem('gszw-strategy789-picks-v1')||'[]');
-  recordedPairAudit=Engine.validatePairSnapshots(history,records);
- }catch(_){
-  recordedPairAudit={pairsByIndex:{},acceptedRecords:[],totalCount:0,acceptedCount:0,rejectedCount:0,rejectedByReason:{'invalid-storage':1}};
+ const stored=readAllPairRecords();
+ recordedPairAudit=Engine.validatePairSnapshots(history,stored.records);
+ if(stored.storageErrors){
+  recordedPairAudit.totalCount+=stored.storageErrors;
+  recordedPairAudit.rejectedCount+=stored.storageErrors;
+  recordedPairAudit.rejectedByReason['invalid-storage']=(recordedPairAudit.rejectedByReason['invalid-storage']||0)+stored.storageErrors;
  }
  return recordedPairAudit.pairsByIndex;
+}
+function pendingPairSnapshot(){
+ if(!history.length)return null;
+ const stored=readAllPairRecords();
+ const fingerprint=Engine.historyFingerprint(history),last=history[history.length-1];
+ for(let i=stored.records.length-1;i>=0;i--){
+  const record=stored.records[i],index=Number(record&&record.asOfIndex);
+  const pairs=Array.isArray(record&&record.pairs)?record.pairs:[record&&record.pairA,record&&record.pairB].filter(Boolean);
+  if(index===history.length&&record.baseLast===last&&record.baseFingerprint===fingerprint&&validPairList(pairs))return {record,pairs};
+ }
+ return null;
+}
+function renderCurrentPairSnapshot(){
+ const input=$('v3CurrentPairs'),button=$('v3SaveCurrentPairs'),info=$('v3CurrentPairStatus');
+ if(!input||!button||!info)return;
+ const pending=pendingPairSnapshot();
+ if(!history.length){input.disabled=true;button.disabled=true;info.textContent='等待历史数据载入后，才能保存本期对数。';return}
+ if(pending){input.value=pending.pairs.join(',');input.disabled=true;button.disabled=true;info.textContent='本期对数已在开奖前保存并锁定：'+pending.pairs.join('、')+'。开奖后会自动核验并进入逐期回测。';}
+ else{input.value='';input.disabled=false;button.disabled=false;info.textContent='当前最新前四位：'+history[history.length-1]+'。输入1至5组不同数字对，例如05,16；保存后本期锁定。';}
+}
+function saveCurrentPairSnapshot(){
+ if(!history.length)throw Error('历史数据尚未载入');
+ if(pendingPairSnapshot())throw Error('本期对数已经保存并锁定，不能重复覆盖');
+ const pairs=splitList($('v3CurrentPairs').value);
+ if(!validPairList(pairs))throw Error('请输入1至5组对数；每组必须是两个不同数字，且不能重复或反向重复，例如05,16');
+ const stored=readAllPairRecords();
+ const issueRows=window.__GS_HISTORY_INDEX;
+ const latest=Array.isArray(issueRows)&&issueRows.length?issueRows[issueRows.length-1]:null;
+ const snapshot={version:1,asOfIndex:history.length,issue:(latest&&latest.issue?String(latest.issue)+'之后':'历史第'+history.length+'条之后'),baseLast:history[history.length-1],baseFingerprint:Engine.historyFingerprint(history),pairs:pairs.slice(),pairA:pairs[0],pairB:pairs[1]||pairs[0],createdAt:new Date().toISOString(),origin:'v3-local',rule:'v3-pre-draw-pairs-v1'};
+ const next=stored.records.concat(snapshot);
+ localStorage.setItem(V3_PAIR_KEY,JSON.stringify(next));
+ renderCurrentPairSnapshot();refreshRecordedPairs();
+ infoCurrentPair('本期对数已保存并锁定：'+pairs.join('、')+'。开奖后会自动核验。',false);
+}
+function infoCurrentPair(message,error){
+ const info=$('v3CurrentPairStatus');if(info){info.textContent=message;info.dataset.error=error?'1':'0'}
 }
 function refreshRecordedPairs(){
  recordedPairsByIndex=readRecordedPairs();
@@ -240,7 +289,7 @@ function inspect(){
 }
 function init(){
  renderRules();renderSets();
- document.querySelectorAll('[data-page="v3lab"]').forEach(button=>button.addEventListener('click',refreshRecordedPairs));
+ document.querySelectorAll('[data-page="v3lab"]').forEach(button=>button.addEventListener('click',()=>{refreshRecordedPairs();renderCurrentPairSnapshot()}));
  $('v3AddSet').addEventListener('click',()=>{sets.push({id:String(Date.now()),name:'方案'+(sets.length+1),digits:['','','','']});save();renderSets();run()});
  $('v3Apply').addEventListener('click',()=>{try{config=readControls();save();run();setStatus('规则配置已保存到当前设备。',false)}catch(e){setStatus(e.message,true)}});
  $('v3CopyAll').addEventListener('click',copyAllSets);
@@ -249,11 +298,12 @@ function init(){
  $('v3RunBacktest').addEventListener('click',runBacktest);
  $('v3BackExport').addEventListener('click',exportBacktest);
  $('v3ExportPairs').addEventListener('click',exportRecordedPairs);
+ $('v3SaveCurrentPairs').addEventListener('click',()=>{try{saveCurrentPairSnapshot()}catch(e){infoCurrentPair(e.message,true)}});
  $('v3BackUseRecordedPairs').addEventListener('change',event=>localStorage.setItem('gszw-v3-use-recorded-pairs',event.target.checked?'1':'0'));
  $('v3InspectCode').addEventListener('keydown',e=>{if(e.key==='Enter')inspect()});
- window.addEventListener('p5-history-update',event=>{history=(event.detail&&Array.isArray(event.detail.rows)?event.detail.rows:[]).slice();refreshRecordedPairs();run()});
+ window.addEventListener('p5-history-update',event=>{history=(event.detail&&Array.isArray(event.detail.rows)?event.detail.rows:[]).slice();refreshRecordedPairs();renderCurrentPairSnapshot();run()});
  if(Array.isArray(window.__GS_HISTORY_INDEX))history=window.__GS_HISTORY_INDEX.map(row=>row.front4);
- if(history.length)run();else setStatus('等待历史索引载入。',false);
+ if(history.length){renderCurrentPairSnapshot();refreshRecordedPairs();run()}else setStatus('等待历史索引载入。',false);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
