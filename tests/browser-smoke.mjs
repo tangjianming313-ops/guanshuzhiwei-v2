@@ -195,6 +195,7 @@ try {
     fingerprint: window.GSZWV3Engine.historyFingerprint(window.__GS_HISTORY_INDEX.map(row => row.front4))
   }));
   const pendingSnapshot = pendingSnapshotCheck.snapshot;
+  console.log('V3 pending snapshot audit:', JSON.stringify(pendingSnapshotCheck));
   if (!pendingSnapshot || pendingSnapshot.asOfIndex !== pendingSnapshotCheck.historyCount ||
       pendingSnapshot.baseFingerprint !== pendingSnapshotCheck.fingerprint ||
       !pendingSnapshot.configSnapshot || !pendingSnapshot.configSnapshot.rules || pendingSnapshot.configSnapshot.rules.sumRange.enabled !== false) {
