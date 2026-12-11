@@ -194,6 +194,7 @@ function inspect(){
 }
 function init(){
  renderRules();renderSets();
+ document.querySelectorAll('[data-page="v3lab"]').forEach(button=>button.addEventListener('click',refreshRecordedPairs));
  $('v3AddSet').addEventListener('click',()=>{sets.push({id:String(Date.now()),name:'方案'+(sets.length+1),digits:['','','','']});save();renderSets();run()});
  $('v3Apply').addEventListener('click',()=>{try{config=readControls();save();run();setStatus('规则配置已保存到当前设备。',false)}catch(e){setStatus(e.message,true)}});
  $('v3Reset').addEventListener('click',()=>{config=Engine.createDefaultConfig();save();renderRules();run()});
