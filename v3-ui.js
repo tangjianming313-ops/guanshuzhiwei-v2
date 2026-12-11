@@ -100,9 +100,18 @@ function validPairList(pairs){
  if(!Array.isArray(pairs)||pairs.length<1||pairs.length>5||!pairs.every(pair=>typeof pair==='string'&&/^\d{2}$/.test(pair)&&pair[0]!==pair[1]))return false;
  return new Set(pairs.map(pair=>pair.split('').sort().join(''))).size===pairs.length;
 }
+function isPendingPairRecord(record){
+ if(!history.length||!record)return false;
+ const pairs=Array.isArray(record.pairs)?record.pairs:[record.pairA,record.pairB].filter(Boolean);
+ return Number(record.asOfIndex)===history.length&&record.baseLast===history[history.length-1]&&record.baseFingerprint===Engine.historyFingerprint(history)&&validPairList(pairs);
+}
 function readRecordedPairs(){
  const stored=readAllPairRecords();
- recordedPairAudit=Engine.validatePairSnapshots(history,stored.records);
+ const pending=stored.records.filter(isPendingPairRecord);
+ const historical=stored.records.filter(record=>!isPendingPairRecord(record));
+ recordedPairAudit=Engine.validatePairSnapshots(history,historical);
+ recordedPairAudit.pendingCount=pending.length;
+ recordedPairAudit.totalCount+=pending.length;
  if(stored.storageErrors){
   recordedPairAudit.totalCount+=stored.storageErrors;
   recordedPairAudit.rejectedCount+=stored.storageErrors;
@@ -111,13 +120,10 @@ function readRecordedPairs(){
  return recordedPairAudit.pairsByIndex;
 }
 function pendingPairSnapshot(){
- if(!history.length)return null;
  const stored=readAllPairRecords();
- const fingerprint=Engine.historyFingerprint(history),last=history[history.length-1];
- for(let i=stored.records.length-1;i>=0;i--){
-  const record=stored.records[i],index=Number(record&&record.asOfIndex);
-  const pairs=Array.isArray(record&&record.pairs)?record.pairs:[record&&record.pairA,record&&record.pairB].filter(Boolean);
-  if(index===history.length&&record.baseLast===last&&record.baseFingerprint===fingerprint&&validPairList(pairs))return {record,pairs};
+ for(let i=stored.records.length-1;i>=0;i--)if(isPendingPairRecord(stored.records[i])){
+  const record=stored.records[i],pairs=Array.isArray(record.pairs)?record.pairs:[record.pairA,record.pairB].filter(Boolean);
+  return {record,pairs};
  }
  return null;
 }
@@ -157,7 +163,7 @@ function refreshRecordedPairs(){
   const labels={'invalid-record':'记录格式错误','invalid-index':'期号索引无效','base-last-mismatch':'上一期号码不匹配','fingerprint-missing':'缺少历史指纹','fingerprint-mismatch':'历史指纹不匹配','invalid-pairs':'对数格式错误','duplicate-pairs':'对数重复','duplicate-index':'同一期重复存档','invalid-storage':'本机存档无法解析'};
   const rejected=Object.entries(audit.rejectedByReason).map(([reason,n])=>(labels[reason]||reason)+': '+n).join('；');
   info.textContent=audit.totalCount
-   ?'本机存档 '+audit.totalCount+' 条：通过核验 '+count+' 条，未通过 '+audit.rejectedCount+' 条。'+(rejected?'未通过原因：'+rejected:'全部通过。')+'；仅通过核验的对数会用于回测。'
+   ?'本机存档 '+audit.totalCount+' 条：已核验 '+count+' 条，待开奖锁定 '+(audit.pendingCount||0)+' 条，未通过 '+audit.rejectedCount+' 条。'+(rejected?'未通过原因：'+rejected:'')+'；只有开奖后通过核验的记录才进入回测。'
    :'未找到本机历史对数存档；回测不会把当前输入的对数伪装成历史记录。';
  }
 }
