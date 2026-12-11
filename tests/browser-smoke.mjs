@@ -15,19 +15,43 @@ try {
     return value && value !== '读取中' && value !== '加载失败';
   }, { timeout: 30000 });
 
+  if (!(await page.locator('#v3lab').evaluate(el => el.classList.contains('active') && getComputedStyle(el).display !== 'none'))) {
+    throw new Error('V3统一引擎必须作为默认主工作台显示');
+  }
+  if (!(await page.locator('[data-page="v3lab"]').evaluate(el => el.classList.contains('active')))) {
+    throw new Error('默认导航没有选中V3主工作台');
+  }
+  if (!(await page.locator('#strategy789').evaluate(el => getComputedStyle(el).display === 'none'))) {
+    throw new Error('V2旧版排码页面应保留但默认隐藏');
+  }
   const count = await page.locator('#overviewCount').innerText();
-  if (count !== '7,801') throw new Error('历史索引期数不正确：' + count);
+  const expectedHistory = await page.evaluate(async () => {
+    const response = await fetch('./data/history-index.json');
+    if (!response.ok) throw new Error('无法读取当前历史索引');
+    const payload = await response.json();
+    const latest = payload.draws[payload.draws.length - 1];
+    return {
+      count: payload.count,
+      firstIssue: payload.draws[0]?.issue,
+      latestIssue: latest?.issue,
+      latestDate: latest?.date,
+      latestNumber: latest?.number
+    };
+  });
+  if (count !== expectedHistory.count.toLocaleString('zh-CN')) {
+    throw new Error('历史索引期数不正确：页面='+count+'，数据='+expectedHistory.count);
+  }
   const strayEscape = await page.evaluate(() => document.body.innerText.includes(String.fromCharCode(92) + 'n'));
   if (strayEscape) throw new Error('页面出现未处理的转义字符');
   const indexCheck = await page.evaluate(() => ({
     count: window.__GS_HISTORY_INDEX?.length,
     first: window.__GS_HISTORY_INDEX?.[0]?.issue,
     latest: window.__GS_HISTORY_INDEX?.at(-1)?.issue,
-    lastNumber: window.__GS_HISTORY_INDEX?.at(-1)?.number,
-    rows: window.__GS_HISTORY_SNAPSHOT?.length
+    lastNumber: window.__GS_HISTORY_INDEX?.at(-1)?.number
   }));
-  if (indexCheck.count !== 7801 || indexCheck.rows !== 7801 || indexCheck.first !== '2004001' || indexCheck.latest !== '2026326' || indexCheck.lastNumber !== '21529') {
-    throw new Error('完整历史期号索引核验失败：' + JSON.stringify(indexCheck));
+  if (indexCheck.count !== expectedHistory.count || indexCheck.first !== expectedHistory.firstIssue ||
+      indexCheck.latest !== expectedHistory.latestIssue || indexCheck.lastNumber !== expectedHistory.latestNumber) {
+    throw new Error('完整历史期号索引核验失败：' + JSON.stringify({indexCheck,expectedHistory}));
   }
   if (await page.locator('#s789PairGrid').count() !== 1) throw new Error('排码主面板缺失');
 
@@ -101,13 +125,139 @@ try {
   await page.locator('[data-page="history"]').click();
   await page.waitForFunction(() => document.querySelectorAll('#historyList .history-item').length > 0);
   const latestHistoryLabel = await page.locator('#historyList .history-item').first().locator('small').innerText();
-  if (latestHistoryLabel !== '2026326 · 2026-12-06') throw new Error('历史页面期号标签不准确：' + latestHistoryLabel);
+  if (latestHistoryLabel !== expectedHistory.latestIssue+' · '+expectedHistory.latestDate) throw new Error('历史页面期号标签不准确：' + latestHistoryLabel);
   await page.screenshot({ path: 'artifacts/history-mobile.png', fullPage: true });
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator('[data-page="strategy789"]').click();
   await page.screenshot({ path: 'artifacts/strategy-desktop.png', fullPage: true });
 
+  await page.locator('[data-page="v3lab"]').click();
+  await page.waitForFunction(() => document.querySelector('#v3Remaining')?.textContent?.trim() !== '—', { timeout: 30000 });
+  if (await page.locator('#v3RuleList .v3-rule').count() !== 12) throw new Error('V3规则面板数量不正确');
+  if (await page.locator('#v3Sets .v3-set').count() < 1) throw new Error('V3动态方案面板缺失');
+  await page.locator('#v3InspectCode').fill('9701');
+  await page.locator('#v3Inspect').click();
+  if (!(await page.locator('#v3InspectResult').innerText()).trim()) throw new Error('V3单号排除原因查询无结果');
+  for (let pos = 0; pos < 4; pos++) {
+    await page.locator('#v3Sets .v3-set:first-child [data-position="' + pos + '"]').fill('0123456789');
+  }
+  await page.locator('#v3Apply').click();
+  await page.waitForFunction(() => {
+    const value = document.querySelector('#v3SetResults textarea')?.value || '';
+    return value.length > 0;
+  }, { timeout: 30000 });
+  if (await page.locator('#v3SetResults [data-copy-set]').count() !== 1) throw new Error('V3候选号码复制控件缺失');
+
+  await page.locator('#v3BackPeriods').selectOption('200');
+  const v3BackStart = await page.evaluate(() => performance.now());
+  await page.locator('#v3RunBacktest').click();
+  await page.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 120000 });
+  const v3BackElapsed = await page.evaluate(start => performance.now() - start, v3BackStart);
+  console.log('V3 200-period walk-forward backtest ms:', Math.round(v3BackElapsed));
+  if (await page.locator('#v3BackTable tbody tr').count() < 1) throw new Error('V3逐期回测没有生成明细');
+  if (await page.locator('#v3BackSetStats tr').count() !== 1) throw new Error('V3各套累计候选注数统计缺失');
+  const v3MetricText = await page.locator('#v3BackMetrics').innerText();
+  if (!v3MetricText.includes('累计候选注数') || !v3MetricText.includes('模拟投入') || !v3MetricText.includes('模拟返奖')) {
+    throw new Error('V3回测成本、候选注数或返奖指标缺失');
+  }
+  if (await page.locator('#v3BackExport').isDisabled()) throw new Error('V3回测JSON导出未启用');
+  await page.evaluate(() => {
+    const rows = window.__GS_HISTORY_INDEX.map(row => row.front4);
+    const index = rows.length - 1;
+    let hash = 2166136261;
+    for (const value of rows.slice(0,index)) for (let i=0;i<value.length;i++) hash = Math.imul(hash ^ value.charCodeAt(i),16777619);
+    const baseFingerprint = (hash >>> 0).toString(16);
+    localStorage.setItem('gszw-strategy789-picks-v1', JSON.stringify([{
+      asOfIndex:index-1, baseLast:rows[index-2], baseFingerprint:(()=>{let h=2166136261;for(const value of rows.slice(0,index-1))for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);return (h>>>0).toString(16)})(), pairs:['27']
+    }]));
+  });
+  await page.locator('[data-page="overview"]').click();
+  await page.locator('[data-page="v3lab"]').click();
+  await page.locator('.v3-rule[data-rule="sumRange"] [data-enabled]').uncheck();
+  await page.locator('#v3CurrentPairs').fill('05,16');
+  await page.locator('#v3SaveCurrentPairs').click();
+  if (!(await page.locator('#v3CurrentPairs').isDisabled())) throw new Error('V3本期对数保存后没有锁定');
+  const pairStoreCounts = await page.evaluate(() => ({
+    v2: JSON.parse(localStorage.getItem('gszw-strategy789-picks-v1') || '[]').length,
+    v3: JSON.parse(localStorage.getItem('gszw-v3-pair-snapshots-v1') || '[]').length
+  }));
+  if (pairStoreCounts.v2 !== 1 || pairStoreCounts.v3 !== 1) throw new Error('V3保存时覆盖或复制了V2旧对数存档：' + JSON.stringify(pairStoreCounts));
+  if (!(await page.locator('#v3RecordedPairInfo').innerText()).includes('待开奖锁定 1 条')) throw new Error('V3待开奖对数没有被正确标记为锁定存档');
+  if (await page.locator('#v3ExportPairs').isDisabled()) throw new Error('V3待开奖锁定对数不能导出备份');
+  const pendingPairBackupPromise = page.waitForEvent('download');
+  await page.locator('#v3ExportPairs').click();
+  const pendingPairBackup = await pendingPairBackupPromise;
+  if (!pendingPairBackup.suggestedFilename().endsWith('.json')) throw new Error('V3待开奖对数备份导出失败');
+  const pendingSnapshotCheck = await page.evaluate(() => ({
+    snapshot: JSON.parse(localStorage.getItem('gszw-v3-pair-snapshots-v1') || '[]').at(-1),
+    historyCount: window.__GS_HISTORY_INDEX.length,
+    fingerprint: window.GSZWV3Engine.historyFingerprint(window.__GS_HISTORY_INDEX.map(row => row.front4))
+  }));
+  const pendingSnapshot = pendingSnapshotCheck.snapshot;
+  console.log('V3 pending snapshot audit:', JSON.stringify(pendingSnapshotCheck));
+  if (!pendingSnapshot || pendingSnapshot.asOfIndex !== pendingSnapshotCheck.historyCount ||
+      pendingSnapshot.baseFingerprint !== pendingSnapshotCheck.fingerprint ||
+      !pendingSnapshot.configSnapshot || !pendingSnapshot.configSnapshot.rules || pendingSnapshot.configSnapshot.rules.sumRange.enabled !== false) {
+    throw new Error('V3本期对数没有绑定当前历史指纹');
+  }
+  const extendedHistory = await page.evaluate(() => window.__GS_HISTORY_INDEX.map(row => row.front4).concat('0000'));
+  await page.evaluate(rows => window.dispatchEvent(new CustomEvent('p5-history-update', { detail: { rows, meta: {} } })), extendedHistory);
+  if (!(await page.locator('#v3RecordedPairInfo').innerText()).includes('已核验 2 条')) throw new Error('新期开奖后V2/V3对数存档没有通过历史指纹核验');
+  if (await page.locator('#v3CurrentPairs').isDisabled()) throw new Error('新一期对数输入没有重新开放');
+  if (!(await page.locator('#v3BackUseRecordedPairs').isChecked())) throw new Error('V3没有自动启用已核验的开奖前对数');
+  await page.locator('#v3BackPeriods').selectOption('10');
+  await page.locator('#v3RunBacktest').click();
+  await page.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 60000 });
+  if (!(await page.locator('#v3BackMetrics').innerText()).includes('使用存档对数')) throw new Error('V3新保存的对数没有计入回测');
+  const migrationPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  migrationPage.on('pageerror', error => errors.push('migration pageerror: ' + error.message));
+  await migrationPage.addInitScript(() => {
+    localStorage.setItem('gszw-s789-variable-filters-v2', JSON.stringify({
+      recentN: 200, sumMin: 9, sumMax: 30, odd: ['1111'], big: ['1001']
+    }));
+    localStorage.setItem('gszw-s789-transition6-enabled-v1', '0');
+    localStorage.setItem('gszw-strategy789-custom-sets-v1', JSON.stringify(
+      Array.from({length:10}, (_,i) => ({digits:i===0?['012','34','56','78']:['','','','']}))
+    ));
+  });
+  await migrationPage.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle', timeout: 30000 });
+  await migrationPage.waitForFunction(() => document.querySelector('#overviewCount')?.textContent?.trim() !== '读取中');
+  await migrationPage.locator('[data-page="v3lab"]').click();
+  await migrationPage.waitForFunction(() => document.querySelector('#v3HistoryInfo')?.textContent?.includes('已载入'));
+  if (await migrationPage.locator('#v3Sets .v3-set').count() !== 10) throw new Error('V2旧10套配置迁移失败');
+  if (await migrationPage.locator('.v3-rule[data-rule="recentExact"] [data-param="periods"]').inputValue() !== '200') throw new Error('V2最近排除期数迁移失败');
+  if (await migrationPage.locator('.v3-rule[data-rule="sumRange"] [data-param="min"]').inputValue() !== '9') throw new Error('V2和值下限迁移失败');
+  if (await migrationPage.locator('.v3-rule[data-rule="transition6"] [data-enabled]').isChecked()) throw new Error('V2六位置转移开关迁移失败');
+  await migrationPage.evaluate(() => {
+    const rows = window.__GS_HISTORY_INDEX.map(row => row.front4);
+    let target = rows.length - 1;
+    while (target > Math.max(1, rows.length - 10) && new Set(rows[target].split('')).size < 2) target--;
+    const unique = [...new Set(rows[target].split(''))];
+    const pairs = [unique.slice(0,2).join('')];
+    let hash = 2166136261;
+    const prefix = rows.slice(0,target);
+    for (const value of prefix) for (let i=0;i<value.length;i++) hash = Math.imul(hash ^ value.charCodeAt(i),16777619);
+    const fingerprint = (hash >>> 0).toString(16);
+    localStorage.setItem('gszw-strategy789-picks-v1', JSON.stringify([{
+      asOfIndex:target, baseLast:rows[target-1], baseFingerprint:fingerprint, pairs
+    }]));
+  });
+  await migrationPage.locator('[data-page="overview"]').click();
+  await migrationPage.locator('[data-page="v3lab"]').click();
+  if (!(await migrationPage.locator('#v3BackUseRecordedPairs').isChecked())) throw new Error('V2逐期对数存档没有被V3读取');
+  if (!(await migrationPage.locator('#v3RecordedPairInfo').innerText()).includes('已核验 1 条')) throw new Error('V3开奖前对数存档核验统计不正确');
+  if (await migrationPage.locator('#v3ExportPairs').isDisabled()) throw new Error('V3已核验对数存档导出未启用');
+  const pairArchiveDownload = migrationPage.waitForEvent('download');
+  await migrationPage.locator('#v3ExportPairs').click();
+  const pairArchive = await pairArchiveDownload;
+  if (!pairArchive.suggestedFilename().endsWith('.json')) throw new Error('V3已核验对数存档导出失败');
+  await migrationPage.locator('#v3BackPeriods').selectOption('10');
+  await migrationPage.locator('#v3RunBacktest').click();
+  await migrationPage.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 60000 });
+  if (!(await migrationPage.locator('#v3BackMetrics').innerText()).includes('使用存档对数')) throw new Error('V3逐期对数回测统计缺失');
+
+  await migrationPage.close();
   if (errors.length) throw new Error('浏览器运行时错误：\n' + errors.join('\n'));
   console.log('Browser smoke test passed. Loaded history rows: ' + count);
 } finally {
