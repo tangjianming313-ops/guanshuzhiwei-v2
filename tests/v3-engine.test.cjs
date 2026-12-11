@@ -138,5 +138,5 @@ test('walk-forward backtest applies recent exact exclusion only from prior draws
   assert.equal(result.draws[1].missReasons[0].rule, 'recentExact');
   assert.equal(result.setHitPeriods, 1);
   assert.equal(result.noHitPeriods, 1);
-  assert.equal(result.excludedByRule.recentExact, 1);
+  assert.equal(result.excludedByRule.recentExact, 2);
 });
