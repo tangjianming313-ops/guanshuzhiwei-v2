@@ -307,12 +307,13 @@
       const index = Number(record.asOfIndex);
       if (!Number.isInteger(index) || index < 1 || index >= history.length) { reject('invalid-index'); return; }
       if (history[index - 1] !== String(record.baseLast || '')) { reject('base-last-mismatch'); return; }
-      if (record.baseFingerprint && historyFingerprint(history.slice(0, index)) !== String(record.baseFingerprint)) { reject('fingerprint-mismatch'); return; }
+      if (!record.baseFingerprint) { reject('fingerprint-missing'); return; }
+      if (historyFingerprint(history.slice(0, index)) !== String(record.baseFingerprint)) { reject('fingerprint-mismatch'); return; }
       const pairs = Array.isArray(record.pairs) ? record.pairs : [record.pairA, record.pairB].filter(Boolean);
       if (!pairs.length || pairs.length > 5 || !pairs.every(pair => typeof pair === 'string' && /^\d{2}$/.test(pair) && pair[0] !== pair[1])) { reject('invalid-pairs'); return; }
       if (pairsByIndex[index]) { reject('duplicate-index'); return; }
       pairsByIndex[index] = pairs.slice();
-      acceptedRecords.push({ index, pairs:pairs.slice(), issue:String(record.issue || ''), createdAt:String(record.createdAt || '') });
+      acceptedRecords.push({ index, pairs:pairs.slice(), issue:String(record.issue || ''), createdAt:String(record.createdAt || ''), sourceRecord:clone(record) });
     });
     return {
       pairsByIndex, acceptedRecords, totalCount:records.length,
