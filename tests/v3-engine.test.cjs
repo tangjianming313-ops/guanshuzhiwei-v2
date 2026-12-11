@@ -103,3 +103,39 @@ test('generation reports unique excluded count separately from overlapping rule 
   assert.ok(result.excludedByRule.manualPairs > 0);
   assert.equal(result.excludedCount, result.excludedByRule.manualPairs);
 });
+
+
+test('walk-forward backtest never trains on the current or future draw', () => {
+  const cfg = Engine.createDefaultConfig();
+  Object.keys(cfg.rules).forEach(id => { cfg.rules[id].enabled = false; });
+  const allDigits = { name:'全覆盖', digits:['0123456789','0123456789','0123456789','0123456789'] };
+  const exact = { name:'指定码', digits:['1','2','3','4'] };
+  const result = Engine.backtest(['1234','2345'], cfg, [allDigits,exact], { periods:2, stake:0.1, prize:980 });
+  assert.equal(result.periods, 2);
+  assert.equal(result.draws[0].trainLength, 0);
+  assert.equal(result.draws[1].trainLength, 1);
+  assert.equal(result.draws[1].trainLast, '1234');
+  assert.equal(result.ruleRetainedPeriods, 2);
+  assert.equal(result.setHitPeriods, 2);
+  assert.equal(result.oneSetHitPeriods, 1);
+  assert.equal(result.multiSetHitPeriods, 1);
+  assert.equal(result.totalSetHits, 3);
+  assert.equal(result.maxSetsHitPerDraw, 2);
+  assert.deepEqual(result.candidateTotalsBySet, [20000,1]);
+});
+
+test('walk-forward backtest applies recent exact exclusion only from prior draws', () => {
+  const cfg = Engine.createDefaultConfig();
+  Object.keys(cfg.rules).forEach(id => { cfg.rules[id].enabled = false; });
+  cfg.rules.recentExact = { enabled:true, periods:1 };
+  const allDigits = { name:'全覆盖', digits:['0123456789','0123456789','0123456789','0123456789'] };
+  const result = Engine.backtest(['1234','5678','5678'], cfg, [allDigits], { periods:2 });
+  assert.equal(result.draws[0].actual, '5678');
+  assert.equal(result.draws[0].ruleRetained, true);
+  assert.equal(result.draws[1].actual, '5678');
+  assert.equal(result.draws[1].ruleRetained, false);
+  assert.equal(result.draws[1].missType, 'rule-excluded');
+  assert.equal(result.draws[1].missReasons[0].rule, 'recentExact');
+  assert.equal(result.setHitPeriods, 1);
+  assert.equal(result.noHitPeriods, 1);
+});
