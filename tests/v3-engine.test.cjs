@@ -183,3 +183,35 @@ test('migrates legacy grouped shape and straight settings into independent rules
   assert.equal(migrated.rules.ascendingRun.enabled, true);
   assert.equal(migrated.rules.descendingRun.enabled, false);
 });
+
+
+test('validates saved per-draw pair snapshots against the exact pre-draw history', () => {
+  const history = ['1234','5678','9012','3456'];
+  const records = [
+    { asOfIndex:1, baseLast:'1234', pairs:['05','16'], issue:'I1' },
+    { asOfIndex:2, baseLast:'9999', pairs:['05','16'] },
+    { asOfIndex:3, baseLast:'9012', pairs:['05','16'] },
+    { asOfIndex:4, baseLast:'3456', pairs:['05','16'] },
+    { asOfIndex:1, baseLast:'1234', pairs:['27'] },
+    { asOfIndex:2, baseLast:'5678', pairs:['55'] }
+  ];
+  const result = Engine.validatePairSnapshots(history, records);
+  assert.equal(result.totalCount, 6);
+  assert.equal(result.acceptedCount, 2);
+  assert.equal(result.rejectedCount, 4);
+  assert.deepEqual(result.pairsByIndex[1], ['05','16']);
+  assert.deepEqual(result.pairsByIndex[3], ['05','16']);
+  assert.equal(result.rejectedByReason['base-last-mismatch'], 1);
+  assert.equal(result.rejectedByReason['invalid-index'], 1);
+  assert.equal(result.rejectedByReason['duplicate-index'], 1);
+  assert.equal(result.rejectedByReason['invalid-pairs'], 1);
+});
+
+test('rejects a saved pair snapshot when its historical prefix fingerprint changed', () => {
+  const history = ['1234','5678','9012'];
+  const result = Engine.validatePairSnapshots(history, [{
+    asOfIndex:2, baseLast:'5678', baseFingerprint:'not-the-current-prefix', pairs:['05']
+  }]);
+  assert.equal(result.acceptedCount, 0);
+  assert.equal(result.rejectedByReason['fingerprint-mismatch'], 1);
+});
