@@ -26,11 +26,16 @@
 | sumRange | min / max | 开 |
 | oddPatterns | excluded | 开 |
 | bigPatterns | excluded | 开 |
-| repeatShapes | excluded | 开 |
-| straightRuns | ascending / descending | 开 |
+| triples | 无 | 开 |
+| quads | 无 | 开 |
+| doublePairs | 无 | 开 |
+| ascendingRun | 无 | 开 |
+| descendingRun | 无 | 开 |
 | positionalClash | periods / matches | 开 |
 | manualPairs | pairs | 开 |
 | transition6 | 无 | 开 |
+
+旧版合并规则 `repeatShapes` 与 `straightRuns` 会自动拆分迁移到以上独立规则开关。
 
 默认参数暂按 V2 当前可见配置建立兼容基线。正式迁移前，必须逐项与用户手机当前保存配置核对；本机 localStorage 无法从 GitHub 读取，不能假设云端配置等于手机配置。
 
