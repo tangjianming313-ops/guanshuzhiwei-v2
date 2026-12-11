@@ -110,7 +110,8 @@ test('walk-forward backtest never trains on the current or future draw', () => {
   Object.keys(cfg.rules).forEach(id => { cfg.rules[id].enabled = false; });
   const allDigits = { name:'全覆盖', digits:['0123456789','0123456789','0123456789','0123456789'] };
   const exact = { name:'指定码', digits:['1','2','3','4'] };
-  const result = Engine.backtest(['1234','2345'], cfg, [allDigits,exact], { periods:2, stake:0.1, prize:980 });
+  const progress = [];
+  const result = Engine.backtest(['1234','2345'], cfg, [allDigits,exact], { periods:2, stake:0.1, prize:980, onProgress:(done,total)=>progress.push([done,total]) });
   assert.equal(result.periods, 2);
   assert.equal(result.draws[0].trainLength, 0);
   assert.equal(result.draws[1].trainLength, 1);
@@ -122,6 +123,7 @@ test('walk-forward backtest never trains on the current or future draw', () => {
   assert.equal(result.totalSetHits, 3);
   assert.equal(result.maxSetsHitPerDraw, 2);
   assert.deepEqual(result.candidateTotalsBySet, [20000,2]);
+  assert.deepEqual(progress, [[1,2],[2,2]]);
 });
 
 test('walk-forward backtest applies recent exact exclusion only from prior draws', () => {
