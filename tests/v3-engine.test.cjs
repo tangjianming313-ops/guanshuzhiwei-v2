@@ -199,18 +199,20 @@ test('validates saved per-draw pair snapshots against the exact pre-draw history
     { asOfIndex:3, baseLast:'9012', baseFingerprint:fingerprintRows(history.slice(0,3)), pairs:['05','16'] },
     { asOfIndex:4, baseLast:'3456', pairs:['05','16'] },
     { asOfIndex:1, baseLast:'1234', baseFingerprint:fingerprintRows(history.slice(0,1)), pairs:['27'] },
-    { asOfIndex:2, baseLast:'5678', baseFingerprint:fingerprintRows(history.slice(0,2)), pairs:['55'] }
+    { asOfIndex:2, baseLast:'5678', baseFingerprint:fingerprintRows(history.slice(0,2)), pairs:['55'] },
+    { asOfIndex:2, baseLast:'5678', pairs:['05'] }
   ];
   const result = Engine.validatePairSnapshots(history, records);
-  assert.equal(result.totalCount, 6);
+  assert.equal(result.totalCount, 7);
   assert.equal(result.acceptedCount, 2);
-  assert.equal(result.rejectedCount, 4);
+  assert.equal(result.rejectedCount, 5);
   assert.deepEqual(result.pairsByIndex[1], ['05','16']);
   assert.deepEqual(result.pairsByIndex[3], ['05','16']);
   assert.equal(result.rejectedByReason['base-last-mismatch'], 1);
   assert.equal(result.rejectedByReason['invalid-index'], 1);
   assert.equal(result.rejectedByReason['duplicate-index'], 1);
   assert.equal(result.rejectedByReason['invalid-pairs'], 1);
+  assert.equal(result.rejectedByReason['fingerprint-missing'], 1);
 });
 
 test('rejects a saved pair snapshot when its historical prefix fingerprint changed', () => {
