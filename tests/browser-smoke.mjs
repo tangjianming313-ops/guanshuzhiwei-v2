@@ -156,6 +156,11 @@ try {
   const v3BackElapsed = await page.evaluate(start => performance.now() - start, v3BackStart);
   console.log('V3 200-period walk-forward backtest ms:', Math.round(v3BackElapsed));
   if (await page.locator('#v3BackTable tbody tr').count() < 1) throw new Error('V3逐期回测没有生成明细');
+  if (await page.locator('#v3BackSetStats tr').count() !== 1) throw new Error('V3各套累计候选注数统计缺失');
+  const v3MetricText = await page.locator('#v3BackMetrics').innerText();
+  if (!v3MetricText.includes('累计候选注数') || !v3MetricText.includes('模拟投入') || !v3MetricText.includes('模拟返奖')) {
+    throw new Error('V3回测成本、候选注数或返奖指标缺失');
+  }
   if (await page.locator('#v3BackExport').isDisabled()) throw new Error('V3回测JSON导出未启用');
   const migrationPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   migrationPage.on('pageerror', error => errors.push('migration pageerror: ' + error.message));
