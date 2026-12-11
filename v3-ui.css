@@ -44,3 +44,10 @@
 #v3lab #v3InspectResult ul{margin:6px 0;padding-left:20px}
 #v3lab .kept{color:#16815f}#v3lab .excluded{color:#b0444f}
 @media(max-width:700px){#v3lab .v3-rule-list{grid-template-columns:1fr}#v3lab .v3-grid{gap:7px}#v3lab .v3-stat{padding:10px}#v3lab .v3-stat strong{font-size:18px}#v3lab .v3-card{padding:13px}#v3lab .v3-hero{padding:17px}}
+
+#v3lab .v3-back-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+#v3lab .v3-back-controls label{font-size:11px;color:#71889c;min-width:0}
+#v3lab .v3-back-controls input,#v3lab .v3-back-controls select{display:block;width:100%;min-width:0;min-height:39px;margin-top:5px;border:1px solid #d6e3ee;border-radius:8px;padding:7px 9px;background:#fff;color:#193e5d}
+#v3lab #v3BackMetrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0}
+#v3lab #v3BackTable{min-width:520px}
+@media(max-width:700px){#v3lab .v3-back-controls{grid-template-columns:1fr 1fr}#v3lab #v3BackMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
