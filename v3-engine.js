@@ -30,7 +30,7 @@
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
   function normalizeCode(value) {
     const code = String(value == null ? '' : value);
-    if (!/^\\d{4}$/.test(code)) throw new TypeError('号码必须是保留前导零的四位数字');
+    if (!/^\d{4}$/.test(code)) throw new TypeError('号码必须是保留前导零的四位数字');
     return code;
   }
   function normalizeHistory(history) {
@@ -128,7 +128,7 @@
     }
     if (rules.manualPairs.enabled) {
       const pairs = (rules.manualPairs.pairs || []).map(pair => String(pair));
-      const hit = pairs.find(pair => /^\\d{2}$/.test(pair) && pair[0] !== pair[1] && code.includes(pair[0]) && code.includes(pair[1]));
+      const hit = pairs.find(pair => /^\d{2}$/.test(pair) && pair[0] !== pair[1] && code.includes(pair[0]) && code.includes(pair[1]));
       if (hit) reasons.push({ rule:'manualPairs', label:'人工对数', detail:'号码同时包含对数'+hit });
     }
     if (context.transitionBans) {
