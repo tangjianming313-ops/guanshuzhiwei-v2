@@ -13,8 +13,11 @@ test('rules can be independently disabled and configured', () => {
   cfg.rules.sumRange = { enabled:true, min:10, max:10 };
   cfg.rules.oddPatterns.enabled = false;
   cfg.rules.bigPatterns.enabled = false;
-  cfg.rules.repeatShapes.enabled = false;
-  cfg.rules.straightRuns.enabled = false;
+  cfg.rules.triples.enabled = false;
+  cfg.rules.quads.enabled = false;
+  cfg.rules.doublePairs.enabled = false;
+  cfg.rules.ascendingRun.enabled = false;
+  cfg.rules.descendingRun.enabled = false;
   cfg.rules.positionalClash.enabled = false;
   cfg.rules.recentExact.enabled = false;
   cfg.rules.transition6.enabled = false;
@@ -33,7 +36,7 @@ test('records all independent exclusion reasons, not only the first match', () =
   const ids = result.reasons.map(item => item.rule);
   assert.ok(ids.includes('manualPairs'));
   assert.ok(ids.includes('sumRange') === false);
-  assert.ok(ids.includes('repeatShapes') === false);
+  assert.ok(!ids.some(id => ['triples','quads','doublePairs','ascendingRun','descendingRun'].includes(id)));
 });
 
 test('manual pair exclusion is position-independent', () => {
@@ -51,8 +54,11 @@ test('recent exclusion takes the window first and compares exact four-digit stri
   cfg.rules.sumRange.enabled = false;
   cfg.rules.oddPatterns.enabled = false;
   cfg.rules.bigPatterns.enabled = false;
-  cfg.rules.repeatShapes.enabled = false;
-  cfg.rules.straightRuns.enabled = false;
+  cfg.rules.triples.enabled = false;
+  cfg.rules.quads.enabled = false;
+  cfg.rules.doublePairs.enabled = false;
+  cfg.rules.ascendingRun.enabled = false;
+  cfg.rules.descendingRun.enabled = false;
   cfg.rules.positionalClash.enabled = false;
   cfg.rules.transition6.enabled = false;
   cfg.rules.manualPairs.enabled = false;
@@ -66,8 +72,11 @@ test('positional clash and transition rules use history passed to the engine onl
   cfg.rules.sumRange.enabled = false;
   cfg.rules.oddPatterns.enabled = false;
   cfg.rules.bigPatterns.enabled = false;
-  cfg.rules.repeatShapes.enabled = false;
-  cfg.rules.straightRuns.enabled = false;
+  cfg.rules.triples.enabled = false;
+  cfg.rules.quads.enabled = false;
+  cfg.rules.doublePairs.enabled = false;
+  cfg.rules.ascendingRun.enabled = false;
+  cfg.rules.descendingRun.enabled = false;
   cfg.rules.manualPairs.enabled = false;
   cfg.rules.positionalClash = { enabled:true, periods:1, matches:3 };
   cfg.rules.transition6.enabled = false;
