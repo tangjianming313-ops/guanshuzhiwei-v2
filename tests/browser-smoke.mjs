@@ -130,6 +130,11 @@ try {
   await page.locator('#v3InspectCode').fill('9701');
   await page.locator('#v3Inspect').click();
   if (!(await page.locator('#v3InspectResult').innerText()).trim()) throw new Error('V3单号排除原因查询无结果');
+  await page.locator('#v3BackPeriods').selectOption('10');
+  await page.locator('#v3RunBacktest').click();
+  await page.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 60000 });
+  if (await page.locator('#v3BackTable tbody tr').count() < 1) throw new Error('V3逐期回测没有生成明细');
+  if (await page.locator('#v3BackExport').isDisabled()) throw new Error('V3回测JSON导出未启用');
   if (errors.length) throw new Error('浏览器运行时错误：\n' + errors.join('\n'));
   console.log('Browser smoke test passed. Loaded history rows: ' + count);
 } finally {
