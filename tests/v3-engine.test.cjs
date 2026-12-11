@@ -42,7 +42,7 @@ test('manual pair exclusion is position-independent', () => {
   cfg.rules.transition6.enabled = false;
   assert.equal(Engine.evaluateCode('5012', [], cfg).reasons.some(x => x.rule === 'manualPairs'), true);
   assert.equal(Engine.evaluateCode('5501', [], cfg).reasons.some(x => x.rule === 'manualPairs'), true);
-  assert.equal(Engine.evaluateCode('5000', [], cfg).reasons.some(x => x.rule === 'manualPairs'), false);
+  assert.equal(Engine.evaluateCode('5555', [], cfg).reasons.some(x => x.rule === 'manualPairs'), false);
 });
 
 test('recent exclusion takes the window first and compares exact four-digit strings', () => {
