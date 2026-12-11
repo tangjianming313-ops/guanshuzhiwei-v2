@@ -4,7 +4,7 @@ const Engine=window.GSZWV3Engine;
 if(!Engine)return;
 const $=id=>document.getElementById(id);
 const CONFIG_KEY='gszw-v3-config-v1',SETS_KEY='gszw-v3-sets-v1';
-let history=[],config=loadConfig(),sets=loadSets(),lastResult=null,lastBacktest=null,recordedPairsByIndex={};
+let history=[],config=loadConfig(),sets=loadSets(),lastResult=null,lastBacktest=null,recordedPairsByIndex={},recordedPairAudit=null;
 const RULES=[
  ['recentExact','最近N期完全号码','排除最近窗口内出现过的完整四位号码。'],
  ['sumRange','和值范围','按四位数字之和筛选。'],
@@ -88,34 +88,33 @@ function readControls(){
  for(const id of ['oddPatterns','bigPatterns'])if(next.rules[id].excluded.some(p=>!/^[01]{4}$/.test(p)))throw Error('单双／大小模式必须是4位0或1，例如1111');
  return next;
 }
-function fingerprintRows(rows){
- let hash=2166136261;
- for(let i=0;i<rows.length;i++){const value=String(rows[i]);for(let j=0;j<value.length;j++)hash=Math.imul(hash^value.charCodeAt(j),16777619)}
- return (hash>>>0).toString(16);
-}
 function readRecordedPairs(){
- const out={};
  try{
   const records=JSON.parse(localStorage.getItem('gszw-strategy789-picks-v1')||'[]');
-  if(!Array.isArray(records))return out;
-  records.forEach(record=>{
-   const index=Number(record&&record.asOfIndex);
-   if(!Number.isInteger(index)||index<1||index>=history.length)return;
-   if(history[index-1]!==String(record.baseLast||''))return;
-   if(record.baseFingerprint&&fingerprintRows(history.slice(0,index))!==record.baseFingerprint)return;
-   const pairs=Array.isArray(record.pairs)?record.pairs:[record.pairA,record.pairB].filter(Boolean);
-   if(!pairs.length||pairs.length>5||!pairs.every(pair=>typeof pair==='string'&&/^[0-9]{2}$/.test(pair)&&pair[0]!==pair[1]))return;
-   out[index]=pairs.slice();
-  });
- }catch(_){}
- return out;
+  recordedPairAudit=Engine.validatePairSnapshots(history,records);
+ }catch(_){
+  recordedPairAudit={pairsByIndex:{},acceptedRecords:[],totalCount:0,acceptedCount:0,rejectedCount:0,rejectedByReason:{'invalid-storage':1}};
+ }
+ return recordedPairAudit.pairsByIndex;
 }
 function refreshRecordedPairs(){
  recordedPairsByIndex=readRecordedPairs();
- const count=Object.keys(recordedPairsByIndex).length;
- const toggle=$('v3BackUseRecordedPairs'),info=$('v3RecordedPairInfo');
+ const audit=recordedPairAudit||{totalCount:0,acceptedCount:0,rejectedCount:0,rejectedByReason:{}};
+ const count=audit.acceptedCount;
+ const toggle=$('v3BackUseRecordedPairs'),info=$('v3RecordedPairInfo'),exportButton=$('v3ExportPairs');
  if(toggle){toggle.disabled=count===0;const savedChoice=localStorage.getItem('gszw-v3-use-recorded-pairs');toggle.checked=count>0&&(savedChoice===null||savedChoice==='1')}
- if(info)info.textContent=count?'已验证 '+count+' 期本机开奖前对数存档；回测将按期使用。':'未找到可验证的本机历史对数存档。';
+ if(exportButton)exportButton.disabled=count===0;
+ if(info){
+  const rejected=Object.entries(audit.rejectedByReason).map(([reason,n])=>reason+': '+n).join('；');
+  info.textContent=audit.totalCount
+   ?'本机存档 '+audit.totalCount+' 条：通过核验 '+count+' 条，未通过 '+audit.rejectedCount+' 条。'+(rejected?'未通过原因：'+rejected:'全部通过。')+'；仅通过核验的对数会用于回测。'
+   :'未找到本机历史对数存档；回测不会把当前输入的对数伪装成历史记录。';
+ }
+}
+function exportRecordedPairs(){
+ if(!recordedPairAudit||!recordedPairAudit.acceptedCount)return;
+ const payload={version:1,exportedAt:new Date().toISOString(),historyCount:history.length,verifiedCount:recordedPairAudit.acceptedCount,records:recordedPairAudit.acceptedRecords};
+ downloadText('观数知微_V3_已核验开奖前对数存档.json',JSON.stringify(payload,null,2));
 }
 function downloadText(filename,content){
  const url=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
@@ -236,6 +235,7 @@ function init(){
  $('v3Inspect').addEventListener('click',inspect);
  $('v3RunBacktest').addEventListener('click',runBacktest);
  $('v3BackExport').addEventListener('click',exportBacktest);
+ $('v3ExportPairs').addEventListener('click',exportRecordedPairs);
  $('v3BackUseRecordedPairs').addEventListener('change',event=>localStorage.setItem('gszw-v3-use-recorded-pairs',event.target.checked?'1':'0'));
  $('v3InspectCode').addEventListener('keydown',e=>{if(e.key==='Enter')inspect()});
  window.addEventListener('p5-history-update',event=>{history=(event.detail&&Array.isArray(event.detail.rows)?event.detail.rows:[]).slice();refreshRecordedPairs();run()});
