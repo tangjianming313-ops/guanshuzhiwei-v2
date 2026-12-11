@@ -130,9 +130,12 @@ try {
   await page.locator('#v3InspectCode').fill('9701');
   await page.locator('#v3Inspect').click();
   if (!(await page.locator('#v3InspectResult').innerText()).trim()) throw new Error('V3单号排除原因查询无结果');
-  await page.locator('#v3BackPeriods').selectOption('10');
+  await page.locator('#v3BackPeriods').selectOption('200');
+  const v3BackStart = await page.evaluate(() => performance.now());
   await page.locator('#v3RunBacktest').click();
-  await page.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 60000 });
+  await page.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 120000 });
+  const v3BackElapsed = await page.evaluate(start => performance.now() - start, v3BackStart);
+  console.log('V3 200-period walk-forward backtest ms:', Math.round(v3BackElapsed));
   if (await page.locator('#v3BackTable tbody tr').count() < 1) throw new Error('V3逐期回测没有生成明细');
   if (await page.locator('#v3BackExport').isDisabled()) throw new Error('V3回测JSON导出未启用');
   const migrationPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
