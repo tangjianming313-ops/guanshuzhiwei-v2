@@ -28,7 +28,7 @@ function renderRules(){
   if(id==='recentExact')fields='<label>期数<input type="number" min="0" max="10000" data-param="periods" value="'+r.periods+'"></label>';
   if(id==='sumRange')fields='<label>最小和值<input type="number" min="0" max="36" data-param="min" value="'+r.min+'"></label><label>最大和值<input type="number" min="0" max="36" data-param="max" value="'+r.max+'"></label>';
   if(id==='oddPatterns'||id==='bigPatterns')fields='<label class="wide">排除模式<input type="text" data-param="excluded" value="'+escapeHtml((r.excluded||[]).join(','))+'" placeholder="例如 1111,0000"></label>';
-  if(id==='repeatShapes')fields='<label class="wide">结构代码<input type="text" data-param="excluded" value="'+escapeHtml((r.excluded||[]).join(','))+'" placeholder="例如 3,1;4;2,2"></label>';
+  if(id==='repeatShapes')fields='<label class="wide">结构代码<input type="text" data-param="excluded" value="'+escapeHtml((r.excluded||[]).join(';'))+'" placeholder="例如 3,1;4;2,2"></label>';
   if(id==='straightRuns')fields='<label class="check"><input type="checkbox" data-param="ascending" '+(r.ascending?'checked':'')+'>递增</label><label class="check"><input type="checkbox" data-param="descending" '+(r.descending?'checked':'')+'>递减</label>';
   if(id==='positionalClash')fields='<label>最近期数<input type="number" min="0" max="10000" data-param="periods" value="'+r.periods+'"></label><label>相同位数<input type="number" min="1" max="4" data-param="matches" value="'+r.matches+'"></label>';
   if(id==='manualPairs')fields='<label class="wide">对数列表<input type="text" data-param="pairs" value="'+escapeHtml((r.pairs||[]).join(','))+'" placeholder="例如 05,16,27"></label>';
@@ -42,7 +42,7 @@ function renderSets(){
  root.querySelectorAll('.v3-set').forEach(card=>{
   const index=Number(card.dataset.setIndex);
   card.querySelector('.v3-set-name').addEventListener('change',e=>{sets[index].name=e.target.value.trim()||'方案'+(index+1);save()});
-  card.querySelectorAll('[data-position]').forEach(input=>input.addEventListener('input',e=>{const clean=e.target.value.replace(/[^0-9]/g,'').split('').filter((c,j,a)=>a.indexOf(c)===j).join('');e.target.value=clean;sets[index].digits[Number(e.target.dataset.position)]=clean;save();run()}));
+  card.querySelectorAll('[data-position]').forEach(input=>input.addEventListener('input',e=>{const clean=e.target.value.replace(/[^0-9]/g,'').split('').filter((c,j,a)=>a.indexOf(c)===j).join('');e.target.value=clean;sets[index].digits[Number(e.target.dataset.position)]=clean;save();setStatus('方案已保存；点击“保存并重新计算”更新筛选结果。',false)}));
  });
 }
 function readControls(){
@@ -53,7 +53,7 @@ function readControls(){
   card.querySelectorAll('[data-param]').forEach(input=>{
    const key=input.dataset.param;
    if(input.type==='checkbox')r[key]=input.checked;
-   else if(key==='excluded'||key==='pairs')r[key]=splitList(input.value);
+   else if(key==='excluded'||key==='pairs')r[key]=id==='repeatShapes'?String(input.value||'').split(/[;|，]+/).map(x=>x.trim()).filter(Boolean):splitList(input.value);
    else r[key]=Number(input.value);
   });
   Object.assign(next.rules[id],r);
