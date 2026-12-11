@@ -162,10 +162,24 @@ try {
     throw new Error('V3回测成本、候选注数或返奖指标缺失');
   }
   if (await page.locator('#v3BackExport').isDisabled()) throw new Error('V3回测JSON导出未启用');
-  await page.evaluate(() => localStorage.removeItem('gszw-strategy789-picks-v1'));
+  await page.evaluate(() => {
+    const rows = window.__GS_HISTORY_INDEX.map(row => row.front4);
+    const index = rows.length - 1;
+    let hash = 2166136261;
+    for (const value of rows.slice(0,index)) for (let i=0;i<value.length;i++) hash = Math.imul(hash ^ value.charCodeAt(i),16777619);
+    const baseFingerprint = (hash >>> 0).toString(16);
+    localStorage.setItem('gszw-strategy789-picks-v1', JSON.stringify([{
+      asOfIndex:index, baseLast:rows[index-1], baseFingerprint, pairs:['27']
+    }]));
+  });
   await page.locator('#v3CurrentPairs').fill('05,16');
   await page.locator('#v3SaveCurrentPairs').click();
   if (!(await page.locator('#v3CurrentPairs').isDisabled())) throw new Error('V3本期对数保存后没有锁定');
+  const pairStoreCounts = await page.evaluate(() => ({
+    v2: JSON.parse(localStorage.getItem('gszw-strategy789-picks-v1') || '[]').length,
+    v3: JSON.parse(localStorage.getItem('gszw-v3-pair-snapshots-v1') || '[]').length
+  }));
+  if (pairStoreCounts.v2 !== 1 || pairStoreCounts.v3 !== 1) throw new Error('V3保存时覆盖或复制了V2旧对数存档：' + JSON.stringify(pairStoreCounts));
   if (!(await page.locator('#v3RecordedPairInfo').innerText()).includes('待开奖锁定 1 条')) throw new Error('V3待开奖对数没有被正确标记为锁定存档');
   if (await page.locator('#v3ExportPairs').isDisabled()) throw new Error('V3待开奖锁定对数不能导出备份');
   const pendingPairBackupPromise = page.waitForEvent('download');
@@ -179,7 +193,7 @@ try {
   }
   const extendedHistory = await page.evaluate(() => window.__GS_HISTORY_INDEX.map(row => row.front4).concat('0000'));
   await page.evaluate(rows => window.dispatchEvent(new CustomEvent('p5-history-update', { detail: { rows, meta: {} } })), extendedHistory);
-  if (!(await page.locator('#v3RecordedPairInfo').innerText()).includes('通过核验 1 条')) throw new Error('新期开奖后V3对数存档没有通过历史指纹核验');
+  if (!(await page.locator('#v3RecordedPairInfo').innerText()).includes('已核验 2 条')) throw new Error('新期开奖后V2/V3对数存档没有通过历史指纹核验');
   if (await page.locator('#v3CurrentPairs').isDisabled()) throw new Error('新一期对数输入没有重新开放');
   if (!(await page.locator('#v3BackUseRecordedPairs').isChecked())) throw new Error('V3没有自动启用已核验的开奖前对数');
   await page.locator('#v3BackPeriods').selectOption('10');
@@ -222,7 +236,7 @@ try {
   await migrationPage.locator('[data-page="overview"]').click();
   await migrationPage.locator('[data-page="v3lab"]').click();
   if (!(await migrationPage.locator('#v3BackUseRecordedPairs').isChecked())) throw new Error('V2逐期对数存档没有被V3读取');
-  if (!(await migrationPage.locator('#v3RecordedPairInfo').innerText()).includes('通过核验 1 条')) throw new Error('V3开奖前对数存档核验统计不正确');
+  if (!(await migrationPage.locator('#v3RecordedPairInfo').innerText()).includes('已核验 1 条')) throw new Error('V3开奖前对数存档核验统计不正确');
   if (await migrationPage.locator('#v3ExportPairs').isDisabled()) throw new Error('V3已核验对数存档导出未启用');
   const pairArchiveDownload = migrationPage.waitForEvent('download');
   await migrationPage.locator('#v3ExportPairs').click();
