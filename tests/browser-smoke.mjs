@@ -125,7 +125,7 @@ try {
 
   await page.locator('[data-page="v3lab"]').click();
   await page.waitForFunction(() => document.querySelector('#v3Remaining')?.textContent?.trim() !== '—', { timeout: 30000 });
-  if (await page.locator('#v3RuleList .v3-rule').count() !== 9) throw new Error('V3规则面板数量不正确');
+  if (await page.locator('#v3RuleList .v3-rule').count() !== 12) throw new Error('V3规则面板数量不正确');
   if (await page.locator('#v3Sets .v3-set').count() < 1) throw new Error('V3动态方案面板缺失');
   await page.locator('#v3InspectCode').fill('9701');
   await page.locator('#v3Inspect').click();
