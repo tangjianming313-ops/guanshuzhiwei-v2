@@ -74,7 +74,9 @@ function readControls(){
  const next=Engine.createDefaultConfig();
  RULES.forEach(([id])=>{
   const card=document.querySelector('.v3-rule[data-rule="'+id+'"]');if(!card)return;
-  const r=config.rules[id];next.rules[id].enabled=!!card.querySelector('[data-enabled]').checked;
+  // Clone the saved rule so reading controls never mutates stale config in place.
+  const r=JSON.parse(JSON.stringify(config.rules[id]||next.rules[id]));
+  const enabled=!!card.querySelector('[data-enabled]').checked;
   card.querySelectorAll('[data-param]').forEach(input=>{
    const key=input.dataset.param;
    if(input.type==='checkbox')r[key]=input.checked;
@@ -82,6 +84,8 @@ function readControls(){
    else r[key]=Number(input.value);
   });
   Object.assign(next.rules[id],r);
+  // Apply the live toggle last; it must not be overwritten by the prior config.
+  next.rules[id].enabled=enabled;
  });
  if(next.rules.sumRange.min>next.rules.sumRange.max)throw Error('和值最小值不能大于最大值');
  if(next.rules.manualPairs.pairs.some(p=>!/^[0-9]{2}$/.test(p)||p[0]===p[1]))throw Error('对数格式必须为两个不同数字，例如05');
