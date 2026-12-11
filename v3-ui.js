@@ -141,6 +141,7 @@ function saveCurrentPairSnapshot(){
  if(pendingPairSnapshot())throw Error('本期对数已经保存并锁定，不能重复覆盖');
  const pairs=splitList($('v3CurrentPairs').value);
  if(!validPairList(pairs))throw Error('请输入1至5组对数；每组必须是两个不同数字，且不能重复或反向重复，例如05,16');
+ config=readControls();save();
  let v3Records=[];
  try{const saved=JSON.parse(localStorage.getItem(V3_PAIR_KEY)||'[]');if(Array.isArray(saved))v3Records=saved;else throw Error('V3存档格式异常')}
  catch(e){throw Error('读取V3本机对数存档失败：'+e.message)}
