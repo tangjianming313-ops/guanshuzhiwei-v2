@@ -2,6 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Engine = require('../v3-engine.js');
 
+function fingerprintRows(rows) {
+  let hash = 2166136261;
+  for (const value of rows) for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(16);
+}
+
 test('preserves leading zero and validates four-digit front4 codes', () => {
   assert.equal(Engine.normalizeCode('0042'), '0042');
   assert.throws(() => Engine.normalizeCode('42'));
@@ -188,12 +194,12 @@ test('migrates legacy grouped shape and straight settings into independent rules
 test('validates saved per-draw pair snapshots against the exact pre-draw history', () => {
   const history = ['1234','5678','9012','3456'];
   const records = [
-    { asOfIndex:1, baseLast:'1234', pairs:['05','16'], issue:'I1' },
+    { asOfIndex:1, baseLast:'1234', baseFingerprint:fingerprintRows(history.slice(0,1)), pairs:['05','16'], issue:'I1' },
     { asOfIndex:2, baseLast:'9999', pairs:['05','16'] },
-    { asOfIndex:3, baseLast:'9012', pairs:['05','16'] },
+    { asOfIndex:3, baseLast:'9012', baseFingerprint:fingerprintRows(history.slice(0,3)), pairs:['05','16'] },
     { asOfIndex:4, baseLast:'3456', pairs:['05','16'] },
-    { asOfIndex:1, baseLast:'1234', pairs:['27'] },
-    { asOfIndex:2, baseLast:'5678', pairs:['55'] }
+    { asOfIndex:1, baseLast:'1234', baseFingerprint:fingerprintRows(history.slice(0,1)), pairs:['27'] },
+    { asOfIndex:2, baseLast:'5678', baseFingerprint:fingerprintRows(history.slice(0,2)), pairs:['55'] }
   ];
   const result = Engine.validatePairSnapshots(history, records);
   assert.equal(result.totalCount, 6);
