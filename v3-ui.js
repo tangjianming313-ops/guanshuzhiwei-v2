@@ -121,7 +121,9 @@ function init(){
  $('v3AddSet').addEventListener('click',()=>{sets.push({id:String(Date.now()),name:'方案'+(sets.length+1),digits:['','','','']});save();renderSets();run()});
  $('v3Apply').addEventListener('click',()=>{try{config=readControls();save();run();setStatus('规则配置已保存到当前设备。',false)}catch(e){setStatus(e.message,true)}});
  $('v3Reset').addEventListener('click',()=>{config=Engine.createDefaultConfig();save();renderRules();run()});
- $('v3Inspect').addEventListener('click',inspect);\n $('v3RunBacktest').addEventListener('click',runBacktest);\n $('v3BackExport').addEventListener('click',exportBacktest);
+ $('v3Inspect').addEventListener('click',inspect);
+ $('v3RunBacktest').addEventListener('click',runBacktest);
+ $('v3BackExport').addEventListener('click',exportBacktest);
  $('v3InspectCode').addEventListener('keydown',e=>{if(e.key==='Enter')inspect()});
  window.addEventListener('p5-history-update',event=>{history=(event.detail&&Array.isArray(event.detail.rows)?event.detail.rows:[]).slice();run()});
  if(Array.isArray(window.__GS_HISTORY_INDEX))history=window.__GS_HISTORY_INDEX.map(row=>row.front4);
