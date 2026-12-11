@@ -130,6 +130,16 @@ try {
   await page.locator('#v3InspectCode').fill('9701');
   await page.locator('#v3Inspect').click();
   if (!(await page.locator('#v3InspectResult').innerText()).trim()) throw new Error('V3单号排除原因查询无结果');
+  for (let pos = 0; pos < 4; pos++) {
+    await page.locator('#v3Sets .v3-set:first-child [data-position="' + pos + '"]').fill('0123456789');
+  }
+  await page.locator('#v3Apply').click();
+  await page.waitForFunction(() => {
+    const value = document.querySelector('#v3SetResults textarea')?.value || '';
+    return value.length > 0;
+  }, { timeout: 30000 });
+  if (await page.locator('#v3SetResults [data-copy-set]').count() !== 1) throw new Error('V3候选号码复制控件缺失');
+
   await page.locator('#v3BackPeriods').selectOption('200');
   const v3BackStart = await page.evaluate(() => performance.now());
   await page.locator('#v3RunBacktest').click();
