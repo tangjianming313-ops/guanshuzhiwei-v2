@@ -135,20 +135,17 @@ function renderSetResults(result){
   const index=Number(button.dataset.copySet);try{await copyText($('v3SetNumbers'+index).value);setStatus(sets[index].name+'号码已复制。',false)}catch(e){setStatus(e.message,true)}
  }));
  root.querySelectorAll('[data-download-set]').forEach(button=>button.addEventListener('click',()=>{
-  const index=Number(button.dataset.downloadSet);downloadText('观数知微_V3_'+sets[index].name+'.txt',$('v3SetNumbers'+index).value.replace(/ /g,'
-')+'
-');
+  const index=Number(button.dataset.downloadSet),newline=String.fromCharCode(10);
+  downloadText('观数知微_V3_'+sets[index].name+'.txt',$('v3SetNumbers'+index).value.replace(/ /g,newline)+newline);
  }));
 }
 function copyAllSets(){
  if(!lastResult)return;
+ const newline=String.fromCharCode(10);
  const content=sets.map((set,index)=>{
   const codes=lastResult.kept.filter(row=>row.matchedSets.includes(index)).map(row=>row.code);
-  return set.name+'（'+codes.length+'注）
-'+codes.join(' ');
- }).join('
-
-');
+  return set.name+'（'+codes.length+'注）'+newline+codes.join(' ');
+ }).join(newline+newline);
  copyText(content).then(()=>setStatus('所有方案号码已复制。',false)).catch(error=>setStatus(error.message,true));
 }
 function setStatus(message,error){const el=$('v3Status');if(el){el.textContent=message;el.dataset.error=error?'1':'0'}}
