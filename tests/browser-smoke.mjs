@@ -169,7 +169,7 @@ try {
     for (const value of rows.slice(0,index)) for (let i=0;i<value.length;i++) hash = Math.imul(hash ^ value.charCodeAt(i),16777619);
     const baseFingerprint = (hash >>> 0).toString(16);
     localStorage.setItem('gszw-strategy789-picks-v1', JSON.stringify([{
-      asOfIndex:index, baseLast:rows[index-1], baseFingerprint, pairs:['27']
+      asOfIndex:index-1, baseLast:rows[index-2], baseFingerprint:(()=>{let h=2166136261;for(const value of rows.slice(0,index-1))for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);return (h>>>0).toString(16)})(), pairs:['27']
     }]));
   });
   await page.locator('#v3CurrentPairs').fill('05,16');
