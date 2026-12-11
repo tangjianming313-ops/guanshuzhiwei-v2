@@ -236,3 +236,18 @@ test('rejects repeated manual pairs even when their digit order is reversed', ()
   assert.equal(result.acceptedCount, 0);
   assert.equal(result.rejectedByReason['duplicate-pairs'], 1);
 });
+
+
+test('walk-forward backtest replays the saved per-draw rule configuration', () => {
+  const base = Engine.createDefaultConfig();
+  const saved = Engine.createDefaultConfig();
+  Object.keys(saved.rules).forEach(id => { saved.rules[id].enabled = false; });
+  const allDigits = { name:'全覆盖', digits:['0123456789','0123456789','0123456789','0123456789'] };
+  const result = Engine.backtest(['0000','9999'], base, [allDigits], {
+    periods:1,
+    configByIndex:{1:saved}
+  });
+  assert.equal(result.draws[0].actual, '9999');
+  assert.equal(result.draws[0].ruleRetained, true);
+  assert.equal(result.draws[0].missType, 'hit');
+});
