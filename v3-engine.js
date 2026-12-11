@@ -309,7 +309,7 @@
       if (history[index - 1] !== String(record.baseLast || '')) { reject('base-last-mismatch'); return; }
       if (record.baseFingerprint && historyFingerprint(history.slice(0, index)) !== String(record.baseFingerprint)) { reject('fingerprint-mismatch'); return; }
       const pairs = Array.isArray(record.pairs) ? record.pairs : [record.pairA, record.pairB].filter(Boolean);
-      if (!pairs.length || pairs.length > 5 || !pairs.every(pair => typeof pair === 'string' && /^\\d{2}$/.test(pair) && pair[0] !== pair[1])) { reject('invalid-pairs'); return; }
+      if (!pairs.length || pairs.length > 5 || !pairs.every(pair => typeof pair === 'string' && /^\d{2}$/.test(pair) && pair[0] !== pair[1])) { reject('invalid-pairs'); return; }
       if (pairsByIndex[index]) { reject('duplicate-index'); return; }
       pairsByIndex[index] = pairs.slice();
       acceptedRecords.push({ index, pairs:pairs.slice(), issue:String(record.issue || ''), createdAt:String(record.createdAt || '') });
