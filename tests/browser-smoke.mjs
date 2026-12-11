@@ -188,9 +188,14 @@ try {
   await page.locator('#v3ExportPairs').click();
   const pendingPairBackup = await pendingPairBackupPromise;
   if (!pendingPairBackup.suggestedFilename().endsWith('.json')) throw new Error('V3待开奖对数备份导出失败');
-  const pendingSnapshot = await page.evaluate(() => JSON.parse(localStorage.getItem('gszw-v3-pair-snapshots-v1') || '[]').at(-1));
-  if (!pendingSnapshot || pendingSnapshot.asOfIndex !== window.__GS_HISTORY_INDEX.length ||
-      pendingSnapshot.baseFingerprint !== window.GSZWV3Engine.historyFingerprint(window.__GS_HISTORY_INDEX.map(row => row.front4)) ||
+  const pendingSnapshotCheck = await page.evaluate(() => ({
+    snapshot: JSON.parse(localStorage.getItem('gszw-v3-pair-snapshots-v1') || '[]').at(-1),
+    historyCount: window.__GS_HISTORY_INDEX.length,
+    fingerprint: window.GSZWV3Engine.historyFingerprint(window.__GS_HISTORY_INDEX.map(row => row.front4))
+  }));
+  const pendingSnapshot = pendingSnapshotCheck.snapshot;
+  if (!pendingSnapshot || pendingSnapshot.asOfIndex !== pendingSnapshotCheck.historyCount ||
+      pendingSnapshot.baseFingerprint !== pendingSnapshotCheck.fingerprint ||
       !pendingSnapshot.configSnapshot || !pendingSnapshot.configSnapshot.rules) {
     throw new Error('V3本期对数没有绑定当前历史指纹');
   }
