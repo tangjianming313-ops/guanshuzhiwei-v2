@@ -105,7 +105,8 @@ function refreshRecordedPairs(){
  if(toggle){toggle.disabled=count===0;const savedChoice=localStorage.getItem('gszw-v3-use-recorded-pairs');toggle.checked=count>0&&(savedChoice===null||savedChoice==='1')}
  if(exportButton)exportButton.disabled=count===0;
  if(info){
-  const rejected=Object.entries(audit.rejectedByReason).map(([reason,n])=>reason+': '+n).join('；');
+  const labels={'invalid-record':'记录格式错误','invalid-index':'期号索引无效','base-last-mismatch':'上一期号码不匹配','fingerprint-missing':'缺少历史指纹','fingerprint-mismatch':'历史指纹不匹配','invalid-pairs':'对数格式错误','duplicate-pairs':'对数重复','duplicate-index':'同一期重复存档','invalid-storage':'本机存档无法解析'};
+  const rejected=Object.entries(audit.rejectedByReason).map(([reason,n])=>(labels[reason]||reason)+': '+n).join('；');
   info.textContent=audit.totalCount
    ?'本机存档 '+audit.totalCount+' 条：通过核验 '+count+' 条，未通过 '+audit.rejectedCount+' 条。'+(rejected?'未通过原因：'+rejected:'全部通过。')+'；仅通过核验的对数会用于回测。'
    :'未找到本机历史对数存档；回测不会把当前输入的对数伪装成历史记录。';
