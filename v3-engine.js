@@ -19,8 +19,11 @@
       sumRange: { enabled: true, min: 8, max: 28 },
       oddPatterns: { enabled: true, excluded: ['1111'] },
       bigPatterns: { enabled: true, excluded: ['1001'] },
-      repeatShapes: { enabled: true, excluded: ['3,1', '4', '2,2'] },
-      straightRuns: { enabled: true, ascending: true, descending: true },
+      triples: { enabled: true },
+      quads: { enabled: true },
+      doublePairs: { enabled: true },
+      ascendingRun: { enabled: true },
+      descendingRun: { enabled: true },
       positionalClash: { enabled: true, periods: 10, matches: 3 },
       manualPairs: { enabled: true, pairs: [] },
       transition6: { enabled: true }
@@ -46,6 +49,19 @@
       const value = incoming[id];
       if (value && typeof value === 'object') base.rules[id] = Object.assign({}, base.rules[id], clone(value));
     });
+    // Migrate the previous grouped V3 schema without losing the user's individual shape choices.
+    if (incoming.repeatShapes && typeof incoming.repeatShapes === 'object') {
+      const old = incoming.repeatShapes;
+      const excluded = Array.isArray(old.excluded) ? old.excluded : [];
+      if (!incoming.triples) base.rules.triples.enabled = !!old.enabled && excluded.includes('3,1');
+      if (!incoming.quads) base.rules.quads.enabled = !!old.enabled && excluded.includes('4');
+      if (!incoming.doublePairs) base.rules.doublePairs.enabled = !!old.enabled && excluded.includes('2,2');
+    }
+    if (incoming.straightRuns && typeof incoming.straightRuns === 'object') {
+      const old = incoming.straightRuns;
+      if (!incoming.ascendingRun) base.rules.ascendingRun.enabled = !!old.enabled && !!old.ascending;
+      if (!incoming.descendingRun) base.rules.descendingRun.enabled = !!old.enabled && !!old.descending;
+    }
     base.version = 3;
     return base;
   }
@@ -109,14 +125,11 @@
       reasons.push({ rule:'bigPatterns', label:'大小组合', detail:'大小模式'+big+'在排除列表中' });
     }
     const shape = repeatShape(code);
-    if (rules.repeatShapes.enabled && (rules.repeatShapes.excluded || []).includes(shape)) {
-      reasons.push({ rule:'repeatShapes', label:'对子结构', detail:'重复结构'+shape+'在排除列表中' });
-    }
-    if (rules.straightRuns.enabled &&
-        ((rules.straightRuns.ascending && hasStraight(code, 1)) ||
-         (rules.straightRuns.descending && hasStraight(code, -1)))) {
-      reasons.push({ rule:'straightRuns', label:'三连顺', detail:'号码含连续三位顺序递增或递减' });
-    }
+    if (rules.triples.enabled && shape === '3,1') reasons.push({ rule:'triples', label:'三重', detail:'号码含三位相同数字' });
+    if (rules.quads.enabled && shape === '4') reasons.push({ rule:'quads', label:'四重', detail:'号码四位数字完全相同' });
+    if (rules.doublePairs.enabled && shape === '2,2') reasons.push({ rule:'doublePairs', label:'双对子', detail:'号码含两组对子' });
+    if (rules.ascendingRun.enabled && hasStraight(code, 1)) reasons.push({ rule:'ascendingRun', label:'三顺', detail:'号码含连续三位递增' });
+    if (rules.descendingRun.enabled && hasStraight(code, -1)) reasons.push({ rule:'descendingRun', label:'三倒顺', detail:'号码含连续三位递减' });
     if (context.positionalRows.length) {
       const required = Math.max(1, Math.min(4, Math.floor(Number(rules.positionalClash.matches) || 3)));
       const clash = context.positionalRows.some(previous => {
