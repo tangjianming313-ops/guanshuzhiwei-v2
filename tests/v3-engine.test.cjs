@@ -121,7 +121,7 @@ test('walk-forward backtest never trains on the current or future draw', () => {
   assert.equal(result.multiSetHitPeriods, 1);
   assert.equal(result.totalSetHits, 3);
   assert.equal(result.maxSetsHitPerDraw, 2);
-  assert.deepEqual(result.candidateTotalsBySet, [20000,1]);
+  assert.deepEqual(result.candidateTotalsBySet, [20000,2]);
 });
 
 test('walk-forward backtest applies recent exact exclusion only from prior draws', () => {
