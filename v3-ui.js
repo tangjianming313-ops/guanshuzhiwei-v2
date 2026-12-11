@@ -161,7 +161,6 @@ function runBacktest(){
   if(!Number.isFinite(stake)||stake<0||!Number.isFinite(prize)||prize<0)throw Error('单注金额与模拟返奖必须为非负数字');
  }catch(e){$('v3BackStatus').textContent=e.message;return}
  const button=$('v3RunBacktest');
- refreshRecordedPairs();
  const options={periods,stake,prize,pairsByIndex:$('v3BackUseRecordedPairs').checked?recordedPairsByIndex:{}};
  $('v3BackStatus').textContent='正在启动后台回测…';$('v3BackExport').disabled=true;button.disabled=true;
  let worker=null;
