@@ -142,3 +142,20 @@ test('walk-forward backtest applies recent exact exclusion only from prior draws
   assert.equal(result.noHitPeriods, 1);
   assert.equal(result.excludedByRule.recentExact, 2);
 });
+
+
+test('walk-forward backtest can apply distinct saved manual pairs for each target draw', () => {
+  const cfg = Engine.createDefaultConfig();
+  Object.keys(cfg.rules).forEach(id => { cfg.rules[id].enabled = false; });
+  const allDigits = { name:'全覆盖', digits:['0123456789','0123456789','0123456789','0123456789'] };
+  const result = Engine.backtest(
+    ['1234','5012','6123'], cfg, [allDigits],
+    { periods:2, pairsByIndex:{1:['05'],2:['16']} }
+  );
+  assert.equal(result.recordedPairPeriods, 2);
+  assert.equal(result.draws[0].pairsUsed[0], '05');
+  assert.equal(result.draws[1].pairsUsed[0], '16');
+  assert.equal(result.draws[0].missReasons[0].rule, 'manualPairs');
+  assert.equal(result.draws[1].missReasons[0].rule, 'manualPairs');
+  assert.equal(result.setHitPeriods, 0);
+});
