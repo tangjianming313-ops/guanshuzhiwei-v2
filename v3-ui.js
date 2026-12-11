@@ -116,6 +116,41 @@ function refreshRecordedPairs(){
  if(toggle){toggle.disabled=count===0;const savedChoice=localStorage.getItem('gszw-v3-use-recorded-pairs');toggle.checked=count>0&&(savedChoice===null||savedChoice==='1')}
  if(info)info.textContent=count?'已验证 '+count+' 期本机开奖前对数存档；回测将按期使用。':'未找到可验证的本机历史对数存档。';
 }
+function downloadText(filename,content){
+ const url=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
+ const link=document.createElement('a');link.href=url;link.download=filename;link.click();URL.revokeObjectURL(url);
+}
+async function copyText(content){
+ if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(content);return}
+ const area=document.createElement('textarea');area.value=content;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();
+ const ok=document.execCommand('copy');area.remove();if(!ok)throw Error('浏览器未允许复制，请长按文本框手动复制');
+}
+function renderSetResults(result){
+ const root=$('v3SetResults');if(!root)return;
+ root.innerHTML=sets.map((set,index)=>{
+  const codes=result.kept.filter(row=>row.matchedSets.includes(index)).map(row=>row.code);
+  return '<article class="v3-set-result"><div class="v3-set-head"><strong>'+escapeHtml(set.name)+'</strong><span>'+codes.length.toLocaleString('zh-CN')+'注</span></div><textarea id="v3SetNumbers'+index+'" readonly rows="5" spellcheck="false">'+codes.join(' ')+'</textarea><div class="v3-actions"><button type="button" data-copy-set="'+index+'" '+(codes.length?'':'disabled')+'>复制本套</button><button type="button" data-download-set="'+index+'" '+(codes.length?'':'disabled')+'>下载TXT</button></div></article>';
+ }).join('');
+ root.querySelectorAll('[data-copy-set]').forEach(button=>button.addEventListener('click',async()=>{
+  const index=Number(button.dataset.copySet);try{await copyText($('v3SetNumbers'+index).value);setStatus(sets[index].name+'号码已复制。',false)}catch(e){setStatus(e.message,true)}
+ }));
+ root.querySelectorAll('[data-download-set]').forEach(button=>button.addEventListener('click',()=>{
+  const index=Number(button.dataset.downloadSet);downloadText('观数知微_V3_'+sets[index].name+'.txt',$('v3SetNumbers'+index).value.replace(/ /g,'
+')+'
+');
+ }));
+}
+function copyAllSets(){
+ if(!lastResult)return;
+ const content=sets.map((set,index)=>{
+  const codes=lastResult.kept.filter(row=>row.matchedSets.includes(index)).map(row=>row.code);
+  return set.name+'（'+codes.length+'注）
+'+codes.join(' ');
+ }).join('
+
+');
+ copyText(content).then(()=>setStatus('所有方案号码已复制。',false)).catch(error=>setStatus(error.message,true));
+}
 function setStatus(message,error){const el=$('v3Status');if(el){el.textContent=message;el.dataset.error=error?'1':'0'}}
 function run(){
  if(!history.length){setStatus('等待完整历史加载。',true);return}
@@ -128,6 +163,7 @@ function run(){
   $('v3Matched').textContent=matched.length.toLocaleString('zh-CN');
   $('v3RuleStats').innerHTML=RULES.map(([id,title])=>'<tr><td>'+title+'</td><td>'+((result.excludedByRule[id]||0).toLocaleString('zh-CN'))+'</td></tr>').join('');
   $('v3SetStats').innerHTML=sets.map((set,index)=>{const count=result.kept.reduce((n,row)=>n+(row.matchedSets.includes(index)?1:0),0);return '<tr><td>'+escapeHtml(set.name)+'</td><td>'+count.toLocaleString('zh-CN')+'</td></tr>'}).join('');
+  renderSetResults(result);
   setStatus('计算完成。各规则命中数允许重叠；独立排除数按号码去重统计。',false);
  }catch(e){setStatus(e.message,true)}
 }
@@ -197,6 +233,7 @@ function init(){
  document.querySelectorAll('[data-page="v3lab"]').forEach(button=>button.addEventListener('click',refreshRecordedPairs));
  $('v3AddSet').addEventListener('click',()=>{sets.push({id:String(Date.now()),name:'方案'+(sets.length+1),digits:['','','','']});save();renderSets();run()});
  $('v3Apply').addEventListener('click',()=>{try{config=readControls();save();run();setStatus('规则配置已保存到当前设备。',false)}catch(e){setStatus(e.message,true)}});
+ $('v3CopyAll').addEventListener('click',copyAllSets);
  $('v3Reset').addEventListener('click',()=>{config=Engine.createDefaultConfig();save();renderRules();run()});
  $('v3Inspect').addEventListener('click',inspect);
  $('v3RunBacktest').addEventListener('click',runBacktest);
