@@ -113,7 +113,7 @@ function refreshRecordedPairs(){
  recordedPairsByIndex=readRecordedPairs();
  const count=Object.keys(recordedPairsByIndex).length;
  const toggle=$('v3BackUseRecordedPairs'),info=$('v3RecordedPairInfo');
- if(toggle){toggle.disabled=count===0;toggle.checked=count>0}
+ if(toggle){toggle.disabled=count===0;const savedChoice=localStorage.getItem('gszw-v3-use-recorded-pairs');toggle.checked=count>0&&(savedChoice===null||savedChoice==='1')}
  if(info)info.textContent=count?'已验证 '+count+' 期本机开奖前对数存档；回测将按期使用。':'未找到可验证的本机历史对数存档。';
 }
 function setStatus(message,error){const el=$('v3Status');if(el){el.textContent=message;el.dataset.error=error?'1':'0'}}
@@ -201,6 +201,7 @@ function init(){
  $('v3Inspect').addEventListener('click',inspect);
  $('v3RunBacktest').addEventListener('click',runBacktest);
  $('v3BackExport').addEventListener('click',exportBacktest);
+ $('v3BackUseRecordedPairs').addEventListener('change',event=>localStorage.setItem('gszw-v3-use-recorded-pairs',event.target.checked?'1':'0'));
  $('v3InspectCode').addEventListener('keydown',e=>{if(e.key==='Enter')inspect()});
  window.addEventListener('p5-history-update',event=>{history=(event.detail&&Array.isArray(event.detail.rows)?event.detail.rows:[]).slice();refreshRecordedPairs();run()});
  if(Array.isArray(window.__GS_HISTORY_INDEX))history=window.__GS_HISTORY_INDEX.map(row=>row.front4);
