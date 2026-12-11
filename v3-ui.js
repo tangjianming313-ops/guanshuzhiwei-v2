@@ -141,11 +141,13 @@ function saveCurrentPairSnapshot(){
  if(pendingPairSnapshot())throw Error('本期对数已经保存并锁定，不能重复覆盖');
  const pairs=splitList($('v3CurrentPairs').value);
  if(!validPairList(pairs))throw Error('请输入1至5组对数；每组必须是两个不同数字，且不能重复或反向重复，例如05,16');
- const stored=readAllPairRecords();
+ let v3Records=[];
+ try{const saved=JSON.parse(localStorage.getItem(V3_PAIR_KEY)||'[]');if(Array.isArray(saved))v3Records=saved;else throw Error('V3存档格式异常')}
+ catch(e){throw Error('读取V3本机对数存档失败：'+e.message)}
  const issueRows=window.__GS_HISTORY_INDEX;
  const latest=Array.isArray(issueRows)&&issueRows.length?issueRows[issueRows.length-1]:null;
  const snapshot={version:1,asOfIndex:history.length,issue:(latest&&latest.issue?String(latest.issue)+'之后':'历史第'+history.length+'条之后'),baseLast:history[history.length-1],baseFingerprint:Engine.historyFingerprint(history),pairs:pairs.slice(),pairA:pairs[0],pairB:pairs[1]||pairs[0],configSnapshot:JSON.parse(JSON.stringify(config)),createdAt:new Date().toISOString(),origin:'v3-local',rule:'v3-pre-draw-pairs-v1'};
- const next=stored.records.concat(snapshot);
+ const next=v3Records.concat(snapshot);
  localStorage.setItem(V3_PAIR_KEY,JSON.stringify(next));
  renderCurrentPairSnapshot();refreshRecordedPairs();
  infoCurrentPair('本期对数已保存并锁定：'+pairs.join('、')+'。开奖后会自动核验。',false);
