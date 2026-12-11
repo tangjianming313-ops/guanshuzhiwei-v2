@@ -90,7 +90,7 @@ test('set matching supports a caller-defined number of sets', () => {
 test('transition tie-breaking is deterministic and six position pairs are returned', () => {
   const bans = Engine.transitionBans(['1234','5678']);
   assert.equal(bans.length, 6);
-  assert.ok(bans.every(value => /^\\d{2}$/.test(value)));
+  assert.ok(bans.every(value => /^\d{2}$/.test(value)));
 });
 
 test('generation reports unique excluded count separately from overlapping rule counts', () => {
