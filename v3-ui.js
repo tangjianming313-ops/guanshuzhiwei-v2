@@ -102,30 +102,50 @@ function run(){
   setStatus('计算完成。各规则命中数允许重叠；独立排除数按号码去重统计。',false);
  }catch(e){setStatus(e.message,true)}
 }
+function renderBacktest(result){
+ lastBacktest=result;
+ $('v3BackMetrics').innerHTML=[
+  ['回测期数',result.periods+'期'],
+  ['规则保留真实号',(result.ruleRetentionRate*100).toFixed(2)+'%'],
+  ['至少一套命中',result.setHitPeriods+'期'],
+  ['未命中期数',result.noHitPeriods+'期'],
+  ['最长连续未命中',result.maxNoHitStreak+'期'],
+  ['单期最多命中',result.maxSetsHitPerDraw+'套'],
+  ['累计命中套数',result.totalSetHits+'套'],
+  ['模拟净收益',(result.netProfit>=0?'+':'-')+'¥'+Math.abs(result.netProfit).toFixed(2)]
+ ].map(item=>'<div class="v3-stat"><small>'+item[0]+'</small><strong>'+item[1]+'</strong></div>').join('');
+ const rows=result.draws.slice(-20).reverse();
+ $('v3BackTable').innerHTML='<thead><tr><th>历史序号</th><th>真实号</th><th>规则结果</th><th>命中套数</th><th>说明</th></tr></thead><tbody>'+rows.map(row=>{
+  const note=row.hitSetIndices.map(i=>sets[i]&&sets[i].name||'方案'+(i+1)).join('、')||(row.missReasons.length?row.missReasons.map(r=>r.label).join('、'):'未覆盖方案');
+  return '<tr><td>'+(row.index+1)+'</td><td><b>'+row.actual+'</b></td><td>'+(row.hit?'命中':row.ruleRetained?'未覆盖':'规则排除')+'</td><td>'+row.setsHit+'</td><td>'+escapeHtml(note)+'</td></tr>';
+ }).join('')+'</tbody>';
+ $('v3BackStatus').textContent='逐期回测完成：第'+(result.startIndex+1)+'条至第'+history.length+'条。每期只使用当期之前的历史。';
+ $('v3BackExport').disabled=false;
+}
 function runBacktest(){
  if(!history.length){setStatus('等待完整历史加载。',true);return}
+ let periods,stake,prize;
  try{
-  const periods=Number($('v3BackPeriods').value),stake=Number($('v3BackStake').value),prize=Number($('v3BackPrize').value);
+  periods=Number($('v3BackPeriods').value);stake=Number($('v3BackStake').value);prize=Number($('v3BackPrize').value);
   if(!Number.isFinite(stake)||stake<0||!Number.isFinite(prize)||prize<0)throw Error('单注金额与模拟返奖必须为非负数字');
-  const result=Engine.backtest(history,config,sets,{periods,stake,prize});lastBacktest=result;
-  $('v3BackMetrics').innerHTML=[
-   ['回测期数',result.periods+'期'],
-   ['规则保留真实号',(result.ruleRetentionRate*100).toFixed(2)+'%'],
-   ['至少一套命中',result.setHitPeriods+'期'],
-   ['未命中期数',result.noHitPeriods+'期'],
-   ['最长连续未命中',result.maxNoHitStreak+'期'],
-   ['单期最多命中',result.maxSetsHitPerDraw+'套'],
-   ['累计命中套数',result.totalSetHits+'套'],
-   ['模拟净收益',(result.netProfit>=0?'+':'-')+'¥'+Math.abs(result.netProfit).toFixed(2)]
-  ].map(item=>'<div class="v3-stat"><small>'+item[0]+'</small><strong>'+item[1]+'</strong></div>').join('');
-  const rows=result.draws.slice(-20).reverse();
-  $('v3BackTable').innerHTML='<thead><tr><th>历史序号</th><th>真实号</th><th>规则结果</th><th>命中套数</th><th>说明</th></tr></thead><tbody>'+rows.map(row=>{
-   const note=row.hitSetIndices.map(i=>sets[i]&&sets[i].name||'方案'+(i+1)).join('、')||(row.missReasons.length?row.missReasons.map(r=>r.label).join('、'):'未覆盖方案');
-   return '<tr><td>'+(row.index+1)+'</td><td><b>'+row.actual+'</b></td><td>'+(row.hit?'命中':row.ruleRetained?'未覆盖':'规则排除')+'</td><td>'+row.setsHit+'</td><td>'+escapeHtml(note)+'</td></tr>';
-  }).join('')+'</tbody>';
-  $('v3BackStatus').textContent='逐期回测完成：第'+(result.startIndex+1)+'条至第'+history.length+'条。每期只使用当期之前的历史。';
-  $('v3BackExport').disabled=false;
- }catch(e){$('v3BackStatus').textContent=e.message;$('v3BackExport').disabled=true}
+ }catch(e){$('v3BackStatus').textContent=e.message;return}
+ const button=$('v3RunBacktest'),options={periods,stake,prize};
+ $('v3BackStatus').textContent='正在启动后台回测…';$('v3BackExport').disabled=true;button.disabled=true;
+ let worker=null;
+ try{if(typeof Worker==='function')worker=new Worker('./v3-backtest-worker.js')}catch(_){}
+ if(!worker){
+  try{renderBacktest(Engine.backtest(history,config,sets,options))}
+  catch(e){$('v3BackStatus').textContent=e.message;$('v3BackExport').disabled=true}
+  button.disabled=false;return;
+ }
+ worker.onmessage=function(event){
+  const data=event.data||{};
+  if(data.type==='progress'){$('v3BackStatus').textContent='后台回测中：'+data.completed+' / '+data.total+' 期';return}
+  if(data.type==='done'){renderBacktest(data.result);worker.terminate();button.disabled=false;return}
+  if(data.type==='error'){$('v3BackStatus').textContent=data.message;$('v3BackExport').disabled=true;worker.terminate();button.disabled=false}
+ };
+ worker.onerror=function(event){$('v3BackStatus').textContent='后台回测发生错误：'+(event.message||'未知错误');worker.terminate();button.disabled=false};
+ worker.postMessage({history,config,sets,options});
 }
 function exportBacktest(){
  if(!lastBacktest)return;
