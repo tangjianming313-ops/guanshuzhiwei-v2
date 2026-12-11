@@ -4,7 +4,7 @@ const Engine=window.GSZWV3Engine;
 if(!Engine)return;
 const $=id=>document.getElementById(id);
 const CONFIG_KEY='gszw-v3-config-v1',SETS_KEY='gszw-v3-sets-v1',V2_PAIR_KEY='gszw-strategy789-picks-v1',V3_PAIR_KEY='gszw-v3-pair-snapshots-v1';
-let history=[],config=loadConfig(),sets=loadSets(),lastResult=null,lastBacktest=null,recordedPairsByIndex={},recordedPairAudit=null;
+let history=[],config=loadConfig(),sets=loadSets(),lastResult=null,lastBacktest=null,recordedPairsByIndex={},recordedConfigsByIndex={},recordedPairAudit=null;
 const RULES=[
  ['recentExact','最近N期完全号码','排除最近窗口内出现过的完整四位号码。'],
  ['sumRange','和值范围','按四位数字之和筛选。'],
@@ -144,7 +144,7 @@ function saveCurrentPairSnapshot(){
  const stored=readAllPairRecords();
  const issueRows=window.__GS_HISTORY_INDEX;
  const latest=Array.isArray(issueRows)&&issueRows.length?issueRows[issueRows.length-1]:null;
- const snapshot={version:1,asOfIndex:history.length,issue:(latest&&latest.issue?String(latest.issue)+'之后':'历史第'+history.length+'条之后'),baseLast:history[history.length-1],baseFingerprint:Engine.historyFingerprint(history),pairs:pairs.slice(),pairA:pairs[0],pairB:pairs[1]||pairs[0],createdAt:new Date().toISOString(),origin:'v3-local',rule:'v3-pre-draw-pairs-v1'};
+ const snapshot={version:1,asOfIndex:history.length,issue:(latest&&latest.issue?String(latest.issue)+'之后':'历史第'+history.length+'条之后'),baseLast:history[history.length-1],baseFingerprint:Engine.historyFingerprint(history),pairs:pairs.slice(),pairA:pairs[0],pairB:pairs[1]||pairs[0],configSnapshot:JSON.parse(JSON.stringify(config)),createdAt:new Date().toISOString(),origin:'v3-local',rule:'v3-pre-draw-pairs-v1'};
  const next=stored.records.concat(snapshot);
  localStorage.setItem(V3_PAIR_KEY,JSON.stringify(next));
  renderCurrentPairSnapshot();refreshRecordedPairs();
@@ -155,6 +155,8 @@ function infoCurrentPair(message,error){
 }
 function refreshRecordedPairs(){
  recordedPairsByIndex=readRecordedPairs();
+ recordedConfigsByIndex=Object.create(null);
+ (recordedPairAudit.acceptedRecords||[]).forEach(item=>{if(item.configSnapshot)recordedConfigsByIndex[item.index]=item.configSnapshot});
  const audit=recordedPairAudit||{totalCount:0,acceptedCount:0,rejectedCount:0,rejectedByReason:{}};
  const count=audit.acceptedCount;
  const toggle=$('v3BackUseRecordedPairs'),info=$('v3RecordedPairInfo'),exportButton=$('v3ExportPairs');
@@ -263,7 +265,8 @@ function runBacktest(){
   if(!Number.isFinite(stake)||stake<0||!Number.isFinite(prize)||prize<0)throw Error('单注金额与模拟返奖必须为非负数字');
  }catch(e){$('v3BackStatus').textContent=e.message;return}
  const button=$('v3RunBacktest');
- const options={periods,stake,prize,pairsByIndex:$('v3BackUseRecordedPairs').checked?recordedPairsByIndex:{}};
+ const useRecorded=$('v3BackUseRecordedPairs').checked;
+ const options={periods,stake,prize,pairsByIndex:useRecorded?recordedPairsByIndex:{},configByIndex:useRecorded?recordedConfigsByIndex:{}};
  $('v3BackStatus').textContent='正在启动后台回测…';$('v3BackExport').disabled=true;button.disabled=true;
  let worker=null;
  try{if(typeof Worker==='function')worker=new Worker('./v3-backtest-worker.js?v=4')}catch(_){}
