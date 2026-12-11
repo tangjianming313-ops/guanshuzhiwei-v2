@@ -168,3 +168,18 @@ test('walk-forward backtest can apply distinct saved manual pairs for each targe
   assert.equal(result.draws[1].missReasons[0].rule, 'manualPairs');
   assert.equal(result.setHitPeriods, 0);
 });
+
+
+test('migrates legacy grouped shape and straight settings into independent rules', () => {
+  const migrated = Engine.mergeConfig({
+    rules: {
+      repeatShapes: { enabled:true, excluded:['3,1','4'] },
+      straightRuns: { enabled:true, ascending:true, descending:false }
+    }
+  });
+  assert.equal(migrated.rules.triples.enabled, true);
+  assert.equal(migrated.rules.quads.enabled, true);
+  assert.equal(migrated.rules.doublePairs.enabled, false);
+  assert.equal(migrated.rules.ascendingRun.enabled, true);
+  assert.equal(migrated.rules.descendingRun.enabled, false);
+});
