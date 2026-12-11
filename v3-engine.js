@@ -177,13 +177,20 @@
     const ruleTotals = Object.create(null);
     let totalRulePool = 0, totalUniqueCovered = 0, totalExcluded = 0;
     let ruleRetainedPeriods = 0, setHitPeriods = 0, oneSetHitPeriods = 0, multiSetHitPeriods = 0;
-    let totalSetHits = 0, maxSetsHitPerDraw = 0, noHitStreak = 0, maxNoHitStreak = 0;
+    let totalSetHits = 0, maxSetsHitPerDraw = 0, noHitStreak = 0, maxNoHitStreak = 0, recordedPairPeriods = 0;
     const draws = [];
 
     for (let index = start; index < history.length; index++) {
       // Strict walk-forward: the current draw and all later draws are never in this training slice.
       const prior = history.slice(0, index);
-      const context = buildContext(prior, rawConfig);
+      const recordedPairs = opts.pairsByIndex && opts.pairsByIndex[index];
+      let periodConfig = rawConfig;
+      if (Array.isArray(recordedPairs) && recordedPairs.length) {
+        periodConfig = mergeConfig(rawConfig);
+        periodConfig.rules.manualPairs = { enabled:true, pairs:recordedPairs.slice() };
+        recordedPairPeriods++;
+      }
+      const context = buildContext(prior, periodConfig);
       const actual = history[index];
       const actualResult = evaluateWithContext(actual, context);
       const counts = selectedSets.map(() => 0);
@@ -237,6 +244,8 @@
         actual, ruleRetained:actualResult.kept, hit, setsHit, hitSetIndices,
         candidateCount:rulePoolCount, coveredCandidateCount:uniqueCovered,
         candidateCountBySet:counts, excludedCount, excludedByRule:perRule,
+        pairsUsed:Array.isArray(recordedPairs)&&recordedPairs.length?recordedPairs.slice():(periodConfig.rules.manualPairs.enabled?periodConfig.rules.manualPairs.pairs.slice():[]),
+        pairSource:Array.isArray(recordedPairs)&&recordedPairs.length?'recorded':'config',
         missReasons:actualResult.reasons,
         missType:hit ? 'hit' : (actualResult.kept ? 'not-covered-by-sets' : 'rule-excluded')
       });
@@ -256,7 +265,7 @@
       ruleRetainedPeriods, ruleRetentionRate:periods ? ruleRetainedPeriods/periods : 0,
       setHitPeriods, setHitRate:periods ? setHitPeriods/periods : 0,
       noHitPeriods:periods-setHitPeriods, maxNoHitStreak,
-      oneSetHitPeriods, multiSetHitPeriods, totalSetHits, maxSetsHitPerDraw,
+      oneSetHitPeriods, multiSetHitPeriods, totalSetHits, maxSetsHitPerDraw, recordedPairPeriods,
       averageRulePool:periods ? totalRulePool/periods : 0,
       averageUniqueCovered:periods ? totalUniqueCovered/periods : 0,
       averageExcluded:periods ? totalExcluded/periods : 0,
