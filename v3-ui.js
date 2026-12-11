@@ -97,7 +97,7 @@ function readAllPairRecords(){
  return {records,storageErrors};
 }
 function validPairList(pairs){
- if(!Array.isArray(pairs)||pairs.length<1||pairs.length>5||!pairs.every(pair=>typeof pair==='string'&&/^\\d{2}$/.test(pair)&&pair[0]!==pair[1]))return false;
+ if(!Array.isArray(pairs)||pairs.length<1||pairs.length>5||!pairs.every(pair=>typeof pair==='string'&&/^\d{2}$/.test(pair)&&pair[0]!==pair[1]))return false;
  return new Set(pairs.map(pair=>pair.split('').sort().join(''))).size===pairs.length;
 }
 function readRecordedPairs(){
