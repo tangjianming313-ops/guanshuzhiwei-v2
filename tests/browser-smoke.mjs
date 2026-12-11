@@ -162,6 +162,23 @@ try {
     throw new Error('V3回测成本、候选注数或返奖指标缺失');
   }
   if (await page.locator('#v3BackExport').isDisabled()) throw new Error('V3回测JSON导出未启用');
+  await page.locator('#v3CurrentPairs').fill('05,16');
+  await page.locator('#v3SaveCurrentPairs').click();
+  if (!(await page.locator('#v3CurrentPairs').isDisabled())) throw new Error('V3本期对数保存后没有锁定');
+  const pendingSnapshot = await page.evaluate(() => JSON.parse(localStorage.getItem('gszw-v3-pair-snapshots-v1') || '[]').at(-1));
+  if (!pendingSnapshot || pendingSnapshot.asOfIndex !== window.__GS_HISTORY_INDEX.length ||
+      pendingSnapshot.baseFingerprint !== window.GSZWV3Engine.historyFingerprint(window.__GS_HISTORY_INDEX.map(row => row.front4))) {
+    throw new Error('V3本期对数没有绑定当前历史指纹');
+  }
+  const extendedHistory = await page.evaluate(() => window.__GS_HISTORY_INDEX.map(row => row.front4).concat('0000'));
+  await page.evaluate(rows => window.dispatchEvent(new CustomEvent('p5-history-update', { detail: { rows, meta: {} } })), extendedHistory);
+  if (!(await page.locator('#v3RecordedPairInfo').innerText()).includes('通过核验 1 条')) throw new Error('新期开奖后V3对数存档没有通过历史指纹核验');
+  if (await page.locator('#v3CurrentPairs').isDisabled()) throw new Error('新一期对数输入没有重新开放');
+  if (!(await page.locator('#v3BackUseRecordedPairs').isChecked())) throw new Error('V3没有自动启用已核验的开奖前对数');
+  await page.locator('#v3BackPeriods').selectOption('10');
+  await page.locator('#v3RunBacktest').click();
+  await page.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 60000 });
+  if (!(await page.locator('#v3BackMetrics').innerText()).includes('使用存档对数')) throw new Error('V3新保存的对数没有计入回测');
   const migrationPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   migrationPage.on('pageerror', error => errors.push('migration pageerror: ' + error.message));
   await migrationPage.addInitScript(() => {
