@@ -1,0 +1,170 @@
+/* 观数知微 V3 · 统一规则引擎
+ * 仅处理排列五前四位；候选空间 0000–9999；历史必须按最旧到最新传入。
+ * 纯函数模块：不读 DOM / localStorage，便于浏览器、回测和单元测试共用。
+ */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.GSZWV3Engine = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const POSITIONS = [[0,1,'万千'],[0,2,'万百'],[0,3,'万十'],[1,2,'千百'],[1,3,'千十'],[2,3,'百十']];
+  const ALL_CODES = 10000;
+  const DEFAULT_CONFIG = Object.freeze({
+    version: 3,
+    rules: {
+      recentExact: { enabled: true, periods: 750 },
+      sumRange: { enabled: true, min: 8, max: 28 },
+      oddPatterns: { enabled: true, excluded: ['1111'] },
+      bigPatterns: { enabled: true, excluded: ['1001'] },
+      repeatShapes: { enabled: true, excluded: ['3,1', '4', '2,2'] },
+      straightRuns: { enabled: true, ascending: true, descending: true },
+      positionalClash: { enabled: true, periods: 10, matches: 3 },
+      manualPairs: { enabled: true, pairs: [] },
+      transition6: { enabled: true }
+    }
+  });
+
+  function clone(value) { return JSON.parse(JSON.stringify(value)); }
+  function normalizeCode(value) {
+    const code = String(value == null ? '' : value);
+    if (!/^\\d{4}$/.test(code)) throw new TypeError('号码必须是保留前导零的四位数字');
+    return code;
+  }
+  function normalizeHistory(history) {
+    if (!Array.isArray(history)) throw new TypeError('历史数据必须是数组');
+    return history.map(normalizeCode);
+  }
+  function createDefaultConfig() { return clone(DEFAULT_CONFIG); }
+  function mergeConfig(input) {
+    const base = createDefaultConfig();
+    if (!input || typeof input !== 'object') return base;
+    const incoming = input.rules && typeof input.rules === 'object' ? input.rules : input;
+    Object.keys(base.rules).forEach(id => {
+      const value = incoming[id];
+      if (value && typeof value === 'object') base.rules[id] = Object.assign({}, base.rules[id], clone(value));
+    });
+    base.version = 3;
+    return base;
+  }
+  function pattern(code, fn) { return code.split('').map((digit, index) => fn(Number(digit), index) ? '1' : '0').join(''); }
+  function repeatShape(code) {
+    const counts = Object.create(null);
+    for (const digit of code) counts[digit] = (counts[digit] || 0) + 1;
+    return Object.values(counts).sort((a,b) => b-a).join(',');
+  }
+  function hasStraight(code, direction) {
+    const digits = code.split('').map(Number);
+    for (let start=0; start<=1; start++) {
+      if (digits[start+1] === digits[start] + direction &&
+          digits[start+2] === digits[start+1] + direction) return true;
+    }
+    return false;
+  }
+  function transitionBans(history) {
+    if (history.length < 2) return null;
+    return POSITIONS.map(([a,b]) => {
+      const counts = new Uint32Array(100);
+      const state = Number(history[history.length-1][a] + history[history.length-1][b]);
+      for (let i=1; i<history.length; i++) {
+        const from = Number(history[i-1][a] + history[i-1][b]);
+        if (from === state) counts[Number(history[i][a] + history[i][b])]++;
+      }
+      let lowest = 0;
+      for (let i=1; i<100; i++) if (counts[i] < counts[lowest]) lowest = i;
+      return String(lowest).padStart(2, '0');
+    });
+  }
+  function evaluateCode(rawCode, rawHistory, rawConfig) {
+    const code = normalizeCode(rawCode);
+    const history = normalizeHistory(rawHistory || []);
+    const config = mergeConfig(rawConfig);
+    const rules = config.rules;
+    const reasons = [];
+    const sum = code.split('').reduce((total, digit) => total + Number(digit), 0);
+
+    if (rules.recentExact.enabled && Number(rules.recentExact.periods) > 0) {
+      const n = Math.max(0, Math.floor(Number(rules.recentExact.periods) || 0));
+      if (history.slice(-n).includes(code)) reasons.push({ rule:'recentExact', label:'最近历史号码', detail:'最近'+n+'期出现过完全相同号码' });
+    }
+    if (rules.sumRange.enabled && (sum < Number(rules.sumRange.min) || sum > Number(rules.sumRange.max))) {
+      reasons.push({ rule:'sumRange', label:'和值范围', detail:'和值'+sum+'不在'+rules.sumRange.min+'–'+rules.sumRange.max+'范围内' });
+    }
+    const odd = pattern(code, digit => digit % 2 === 1);
+    if (rules.oddPatterns.enabled && (rules.oddPatterns.excluded || []).includes(odd)) {
+      reasons.push({ rule:'oddPatterns', label:'单双组合', detail:'单双模式'+odd+'在排除列表中' });
+    }
+    const big = pattern(code, digit => digit >= 5);
+    if (rules.bigPatterns.enabled && (rules.bigPatterns.excluded || []).includes(big)) {
+      reasons.push({ rule:'bigPatterns', label:'大小组合', detail:'大小模式'+big+'在排除列表中' });
+    }
+    const shape = repeatShape(code);
+    if (rules.repeatShapes.enabled && (rules.repeatShapes.excluded || []).includes(shape)) {
+      reasons.push({ rule:'repeatShapes', label:'对子结构', detail:'重复结构'+shape+'在排除列表中' });
+    }
+    if (rules.straightRuns.enabled &&
+        ((rules.straightRuns.ascending && hasStraight(code, 1)) ||
+         (rules.straightRuns.descending && hasStraight(code, -1)))) {
+      reasons.push({ rule:'straightRuns', label:'三连顺', detail:'号码含连续三位顺序递增或递减' });
+    }
+    if (rules.positionalClash.enabled && history.length) {
+      const n = Math.max(0, Math.floor(Number(rules.positionalClash.periods) || 0));
+      const required = Math.max(1, Math.min(4, Math.floor(Number(rules.positionalClash.matches) || 3)));
+      const clash = history.slice(-n).some(previous => {
+        let same = 0;
+        for (let i=0; i<4; i++) if (previous[i] === code[i]) same++;
+        return same >= required;
+      });
+      if (n > 0 && clash) reasons.push({ rule:'positionalClash', label:'近期同位', detail:'最近'+n+'期内有至少'+required+'位同位置相同' });
+    }
+    if (rules.manualPairs.enabled) {
+      const pairs = (rules.manualPairs.pairs || []).map(pair => String(pair));
+      const hit = pairs.find(pair => /^\\d{2}$/.test(pair) && pair[0] !== pair[1] && code.includes(pair[0]) && code.includes(pair[1]));
+      if (hit) reasons.push({ rule:'manualPairs', label:'人工对数', detail:'号码同时包含对数'+hit });
+    }
+    if (rules.transition6.enabled) {
+      const bans = transitionBans(history);
+      if (bans) {
+        const hit = POSITIONS.findIndex(([a,b], index) => code[a]+code[b] === bans[index]);
+        if (hit >= 0) reasons.push({ rule:'transition6', label:'六位置低频转移', detail:POSITIONS[hit][2]+'位置对低频后继为'+bans[hit] });
+      }
+    }
+    return { code, kept: reasons.length === 0, reasons, sum, oddPattern:odd, bigPattern:big, repeatShape:shape };
+  }
+  function evaluateSet(code, set) {
+    if (!set || !Array.isArray(set.digits) || set.digits.length !== 4) return false;
+    return code.split('').every((digit, position) => String(set.digits[position] || '').includes(digit));
+  }
+  function generate(rawHistory, rawConfig, sets) {
+    const history = normalizeHistory(rawHistory || []);
+    const config = mergeConfig(rawConfig);
+    const selectedSets = Array.isArray(sets) ? sets : [];
+    const kept = [];
+    const excludedByRule = Object.create(null);
+    let uniqueExcluded = 0;
+    for (let n=0; n<ALL_CODES; n++) {
+      const code = String(n).padStart(4, '0');
+      const result = evaluateCode(code, history, config);
+      if (result.reasons.length) {
+        uniqueExcluded++;
+        result.reasons.forEach(reason => { excludedByRule[reason.rule] = (excludedByRule[reason.rule] || 0) + 1; });
+      } else {
+        const matchedSets = selectedSets.map((set, index) => evaluateSet(code, set) ? index : -1).filter(index => index >= 0);
+        kept.push({ code, matchedSets });
+      }
+    }
+    return {
+      total: ALL_CODES, keptCount: kept.length, excludedCount: uniqueExcluded,
+      kept, excludedByRule, config
+    };
+  }
+  function analyzeActual(code, history, config) { return evaluateCode(code, history, config); }
+
+  return {
+    version:3, positions:POSITIONS.map(item => item.slice()), allCodes:ALL_CODES,
+    createDefaultConfig, mergeConfig, normalizeCode, normalizeHistory,
+    repeatShape, transitionBans, evaluateCode, evaluateSet, generate, analyzeActual
+  };
+});
