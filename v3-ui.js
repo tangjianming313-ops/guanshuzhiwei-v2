@@ -111,6 +111,7 @@ function readRecordedPairs(){
  const historical=stored.records.filter(record=>!isPendingPairRecord(record));
  recordedPairAudit=Engine.validatePairSnapshots(history,historical);
  recordedPairAudit.pendingCount=pending.length;
+ recordedPairAudit.pendingRecords=pending.map(record=>JSON.parse(JSON.stringify(record)));
  recordedPairAudit.totalCount+=pending.length;
  if(stored.storageErrors){
   recordedPairAudit.totalCount+=stored.storageErrors;
@@ -158,7 +159,7 @@ function refreshRecordedPairs(){
  const count=audit.acceptedCount;
  const toggle=$('v3BackUseRecordedPairs'),info=$('v3RecordedPairInfo'),exportButton=$('v3ExportPairs');
  if(toggle){toggle.disabled=count===0;const savedChoice=localStorage.getItem('gszw-v3-use-recorded-pairs');toggle.checked=count>0&&(savedChoice===null||savedChoice==='1')}
- if(exportButton)exportButton.disabled=count===0;
+ if(exportButton)exportButton.disabled=count+(audit.pendingCount||0)===0;
  if(info){
   const labels={'invalid-record':'记录格式错误','invalid-index':'期号索引无效','base-last-mismatch':'上一期号码不匹配','fingerprint-missing':'缺少历史指纹','fingerprint-mismatch':'历史指纹不匹配','invalid-pairs':'对数格式错误','duplicate-pairs':'对数重复','duplicate-index':'同一期重复存档','invalid-storage':'本机存档无法解析'};
   const rejected=Object.entries(audit.rejectedByReason).map(([reason,n])=>(labels[reason]||reason)+': '+n).join('；');
@@ -168,8 +169,8 @@ function refreshRecordedPairs(){
  }
 }
 function exportRecordedPairs(){
- if(!recordedPairAudit||!recordedPairAudit.acceptedCount)return;
- const payload={version:1,exportedAt:new Date().toISOString(),historyCount:history.length,verifiedCount:recordedPairAudit.acceptedCount,records:recordedPairAudit.acceptedRecords.map(item=>item.sourceRecord)};
+ if(!recordedPairAudit||(!recordedPairAudit.acceptedCount&&!recordedPairAudit.pendingCount))return;
+ const payload={version:1,exportedAt:new Date().toISOString(),historyCount:history.length,verifiedCount:recordedPairAudit.acceptedCount,pendingCount:recordedPairAudit.pendingCount||0,records:recordedPairAudit.acceptedRecords.map(item=>item.sourceRecord),pendingRecords:recordedPairAudit.pendingRecords||[]};
  downloadText('观数知微_V3_已核验开奖前对数存档.json',JSON.stringify(payload,null,2));
 }
 function downloadText(filename,content){
