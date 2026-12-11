@@ -113,7 +113,7 @@ function refreshRecordedPairs(){
 }
 function exportRecordedPairs(){
  if(!recordedPairAudit||!recordedPairAudit.acceptedCount)return;
- const payload={version:1,exportedAt:new Date().toISOString(),historyCount:history.length,verifiedCount:recordedPairAudit.acceptedCount,records:recordedPairAudit.acceptedRecords};
+ const payload={version:1,exportedAt:new Date().toISOString(),historyCount:history.length,verifiedCount:recordedPairAudit.acceptedCount,records:recordedPairAudit.acceptedRecords.map(item=>item.sourceRecord)};
  downloadText('观数知微_V3_已核验开奖前对数存档.json',JSON.stringify(payload,null,2));
 }
 function downloadText(filename,content){
