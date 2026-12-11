@@ -51,3 +51,6 @@
 #v3lab #v3BackMetrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0}
 #v3lab #v3BackTable{min-width:520px}
 @media(max-width:700px){#v3lab .v3-back-controls{grid-template-columns:1fr 1fr}#v3lab #v3BackMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#v3lab .v3-record-toggle{display:flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:12px;color:#1c4c70;font-weight:700}
+#v3lab .v3-record-toggle input{width:17px;height:17px;accent-color:#1769d2}
