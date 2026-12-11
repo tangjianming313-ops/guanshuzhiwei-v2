@@ -157,6 +157,28 @@ try {
   if (await migrationPage.locator('.v3-rule[data-rule="recentExact"] [data-param="periods"]').inputValue() !== '200') throw new Error('V2最近排除期数迁移失败');
   if (await migrationPage.locator('.v3-rule[data-rule="sumRange"] [data-param="min"]').inputValue() !== '9') throw new Error('V2和值下限迁移失败');
   if (await migrationPage.locator('.v3-rule[data-rule="transition6"] [data-enabled]').isChecked()) throw new Error('V2六位置转移开关迁移失败');
+  await migrationPage.evaluate(() => {
+    const rows = window.__GS_HISTORY_INDEX.map(row => row.front4);
+    let target = rows.length - 1;
+    while (target > Math.max(1, rows.length - 10) && new Set(rows[target].split('')).size < 2) target--;
+    const unique = [...new Set(rows[target].split(''))];
+    const pairs = [unique.slice(0,2).join('')];
+    let hash = 2166136261;
+    const prefix = rows.slice(0,target);
+    for (const value of prefix) for (let i=0;i<value.length;i++) hash = Math.imul(hash ^ value.charCodeAt(i),16777619);
+    const fingerprint = (hash >>> 0).toString(16);
+    localStorage.setItem('gszw-strategy789-picks-v1', JSON.stringify([{
+      asOfIndex:target, baseLast:rows[target-1], baseFingerprint:fingerprint, pairs
+    }]));
+  });
+  await migrationPage.locator('[data-page="overview"]').click();
+  await migrationPage.locator('[data-page="v3lab"]').click();
+  if (!(await migrationPage.locator('#v3BackUseRecordedPairs').isChecked())) throw new Error('V2逐期对数存档没有被V3读取');
+  await migrationPage.locator('#v3BackPeriods').selectOption('10');
+  await migrationPage.locator('#v3RunBacktest').click();
+  await migrationPage.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 60000 });
+  if (!(await migrationPage.locator('#v3BackMetrics').innerText()).includes('使用存档对数')) throw new Error('V3逐期对数回测统计缺失');
+
   await migrationPage.close();
   if (errors.length) throw new Error('浏览器运行时错误：\n' + errors.join('\n'));
   console.log('Browser smoke test passed. Loaded history rows: ' + count);
