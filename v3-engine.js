@@ -329,6 +329,6 @@
   return {
     version:3, positions:POSITIONS.map(item => item.slice()), allCodes:ALL_CODES,
     createDefaultConfig, mergeConfig, normalizeCode, normalizeHistory,
-    repeatShape, transitionBans, evaluateCode, evaluateSet, generate, backtest, validatePairSnapshots, analyzeActual
+    repeatShape, transitionBans, historyFingerprint, evaluateCode, evaluateSet, generate, backtest, validatePairSnapshots, analyzeActual
   };
 });
