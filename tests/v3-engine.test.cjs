@@ -223,3 +223,16 @@ test('rejects a saved pair snapshot when its historical prefix fingerprint chang
   assert.equal(result.acceptedCount, 0);
   assert.equal(result.rejectedByReason['fingerprint-mismatch'], 1);
 });
+
+
+test('rejects repeated manual pairs even when their digit order is reversed', () => {
+  const history = ['1234','5678'];
+  const result = Engine.validatePairSnapshots(history, [{
+    asOfIndex:1,
+    baseLast:'1234',
+    baseFingerprint:fingerprintRows(history.slice(0,1)),
+    pairs:['05','50']
+  }]);
+  assert.equal(result.acceptedCount, 0);
+  assert.equal(result.rejectedByReason['duplicate-pairs'], 1);
+});
