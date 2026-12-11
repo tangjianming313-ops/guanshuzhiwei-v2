@@ -214,10 +214,7 @@
         : [];
       const setsHit = hitSetIndices.length;
       const hit = setsHit > 0;
-      if (!actualResult.kept) {
-        // Count the actual result against every rule independently, including overlaps.
-        actualResult.reasons.forEach(reason => { ruleTotals[reason.rule] = (ruleTotals[reason.rule] || 0) + 1; });
-      }
+      // perRule already includes the actual draw because it is one of the 10,000 candidates.
       Object.keys(perRule).forEach(id => { ruleTotals[id] = (ruleTotals[id] || 0) + perRule[id]; });
       counts.forEach((count, setIndex) => { setCandidateTotals[setIndex] += count; });
       totalRulePool += rulePoolCount;
