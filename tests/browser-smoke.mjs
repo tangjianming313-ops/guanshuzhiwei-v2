@@ -172,6 +172,8 @@ try {
       asOfIndex:index-1, baseLast:rows[index-2], baseFingerprint:(()=>{let h=2166136261;for(const value of rows.slice(0,index-1))for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);return (h>>>0).toString(16)})(), pairs:['27']
     }]));
   });
+  await page.locator('[data-page="overview"]').click();
+  await page.locator('[data-page="v3lab"]').click();
   await page.locator('#v3CurrentPairs').fill('05,16');
   await page.locator('#v3SaveCurrentPairs').click();
   if (!(await page.locator('#v3CurrentPairs').isDisabled())) throw new Error('V3本期对数保存后没有锁定');
