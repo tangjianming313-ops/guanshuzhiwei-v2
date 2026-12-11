@@ -166,6 +166,7 @@ try {
   await page.locator('#v3CurrentPairs').fill('05,16');
   await page.locator('#v3SaveCurrentPairs').click();
   if (!(await page.locator('#v3CurrentPairs').isDisabled())) throw new Error('V3本期对数保存后没有锁定');
+  if (!(await page.locator('#v3RecordedPairInfo').innerText()).includes('待开奖锁定 1 条')) throw new Error('V3待开奖对数没有被正确标记为锁定存档');
   const pendingSnapshot = await page.evaluate(() => JSON.parse(localStorage.getItem('gszw-v3-pair-snapshots-v1') || '[]').at(-1));
   if (!pendingSnapshot || pendingSnapshot.asOfIndex !== window.__GS_HISTORY_INDEX.length ||
       pendingSnapshot.baseFingerprint !== window.GSZWV3Engine.historyFingerprint(window.__GS_HISTORY_INDEX.map(row => row.front4))) {
