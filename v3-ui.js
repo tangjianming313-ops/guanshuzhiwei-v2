@@ -167,24 +167,36 @@ function run(){
 }
 function renderBacktest(result){
  lastBacktest=result;
+ const totalCandidates=result.candidateTotalsBySet.reduce((sum,value)=>sum+value,0);
+ const fmtMoney=value=>(value>=0?'+':'-')+'¥'+Math.abs(value).toFixed(2);
  $('v3BackMetrics').innerHTML=[
   ['回测期数',result.periods+'期'],
   ['规则保留真实号',(result.ruleRetentionRate*100).toFixed(2)+'%'],
   ['至少一套命中',result.setHitPeriods+'期'],
+  ['单套命中期数',result.oneSetHitPeriods+'期'],
+  ['多套同时命中',result.multiSetHitPeriods+'期'],
   ['未命中期数',result.noHitPeriods+'期'],
   ['最长连续未命中',result.maxNoHitStreak+'期'],
   ['单期最多命中',result.maxSetsHitPerDraw+'套'],
   ['累计命中套数',result.totalSetHits+'套'],
+  ['累计候选注数',totalCandidates.toLocaleString('zh-CN')+'注'],
+  ['平均每期候选注数',Math.round(totalCandidates/result.periods).toLocaleString('zh-CN')+'注'],
+  ['平均规则后号码池',Math.round(result.averageRulePool).toLocaleString('zh-CN')+'码'],
   ['使用存档对数',result.recordedPairPeriods+'期'],
-  ['模拟净收益',(result.netProfit>=0?'+':'-')+'¥'+Math.abs(result.netProfit).toFixed(2)]
+  ['模拟投入','¥'+result.investment.toFixed(2)],
+  ['模拟返奖','¥'+result.payout.toFixed(2)],
+  ['模拟净收益',fmtMoney(result.netProfit)]
  ].map(item=>'<div class="v3-stat"><small>'+item[0]+'</small><strong>'+item[1]+'</strong></div>').join('');
+ const setStats=$('v3BackSetStats');
+ if(setStats)setStats.innerHTML=result.candidateTotalsBySet.map((count,index)=>'<tr><td>'+escapeHtml(sets[index]&&sets[index].name||'方案'+(index+1))+'</td><td>'+count.toLocaleString('zh-CN')+'</td></tr>').join('');
  const rows=result.draws.slice(-20).reverse();
- $('v3BackTable').innerHTML='<thead><tr><th>历史序号</th><th>真实号</th><th>规则结果</th><th>命中套数</th><th>说明</th></tr></thead><tbody>'+rows.map(row=>{
+ $('v3BackTable').innerHTML='<thead><tr><th>历史序号</th><th>真实号</th><th>规则结果</th><th>命中套数</th><th>当期候选注数</th><th>说明</th></tr></thead><tbody>'+rows.map(row=>{
   const outcome=row.hitSetIndices.map(i=>sets[i]&&sets[i].name||'方案'+(i+1)).join('、')||(row.missReasons.length?row.missReasons.map(r=>r.label).join('、'):'未覆盖方案');
   const note=(row.pairsUsed&&row.pairsUsed.length?'对数 '+row.pairsUsed.join('/')+'；':'')+outcome;
-  return '<tr><td>'+(row.index+1)+'</td><td><b>'+row.actual+'</b></td><td>'+(row.hit?'命中':row.ruleRetained?'未覆盖':'规则排除')+'</td><td>'+row.setsHit+'</td><td>'+escapeHtml(note)+'</td></tr>';
+  const bets=row.candidateCountBySet.reduce((sum,value)=>sum+value,0);
+  return '<tr><td>'+(row.index+1)+'</td><td><b>'+row.actual+'</b></td><td>'+(row.hit?'命中':row.ruleRetained?'未覆盖':'规则排除')+'</td><td>'+row.setsHit+'</td><td>'+bets.toLocaleString('zh-CN')+'</td><td>'+escapeHtml(note)+'</td></tr>';
  }).join('')+'</tbody>';
- $('v3BackStatus').textContent='逐期回测完成：第'+(result.startIndex+1)+'条至第'+history.length+'条。每期只使用当期之前的历史。';
+ $('v3BackStatus').textContent='逐期回测完成：第'+(result.startIndex+1)+'条至第'+history.length+'条。每期只使用当期之前的历史；候选注数按各套分别计费，重叠号码不会在注数和投入中去重。';
  $('v3BackExport').disabled=false;
 }
 function runBacktest(){
