@@ -1,4 +1,4 @@
-importScripts('./v3-engine.js?v=4');
+importScripts('./v3-engine.js?v=5');
 'use strict';
 self.onmessage = function(event) {
   const payload = event.data || {};
