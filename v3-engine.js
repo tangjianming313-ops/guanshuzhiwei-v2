@@ -240,6 +240,9 @@
         missReasons:actualResult.reasons,
         missType:hit ? 'hit' : (actualResult.kept ? 'not-covered-by-sets' : 'rule-excluded')
       });
+      if (typeof opts.onProgress === 'function' && (draws.length === 1 || draws.length % 10 === 0 || draws.length === windowSize)) {
+        opts.onProgress(draws.length, windowSize);
+      }
     }
 
     const periods = draws.length;
