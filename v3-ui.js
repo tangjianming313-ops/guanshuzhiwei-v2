@@ -16,8 +16,32 @@ const RULES=[
  ['manualPairs','人工对数','四位中同时出现一组对数的两个数字即排除，不限位置。'],
  ['transition6','六位置低频转移','万千、万百、万十、千百、千十、百十六组位置对分别计算低频后继。']
 ];
-function loadConfig(){try{return Engine.mergeConfig(JSON.parse(localStorage.getItem(CONFIG_KEY)||'null'))}catch(_){return Engine.createDefaultConfig()}}
-function loadSets(){try{const v=JSON.parse(localStorage.getItem(SETS_KEY)||'null');if(Array.isArray(v)&&v.length)return v.map((s,i)=>({id:String(s.id||i+1),name:String(s.name||'第'+(i+1)+'套'),digits:Array.isArray(s.digits)&&s.digits.length===4?s.digits.map(x=>String(x||'').replace(/[^0-9]/g,'').split('').filter((c,j,a)=>a.indexOf(c)===j).join('')):['','','','']}))}catch(_){}return [{id:'1',name:'第1套',digits:['','','','']}]}
+function loadConfig(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(CONFIG_KEY)||'null');
+  if(saved)return Engine.mergeConfig(saved);
+  const migrated=Engine.createDefaultConfig();
+  const legacy=JSON.parse(localStorage.getItem('gszw-s789-variable-filters-v2')||'null');
+  if(legacy){
+   if(Number.isInteger(Number(legacy.recentN)))migrated.rules.recentExact.periods=Number(legacy.recentN);
+   if(Number.isInteger(Number(legacy.sumMin)))migrated.rules.sumRange.min=Number(legacy.sumMin);
+   if(Number.isInteger(Number(legacy.sumMax)))migrated.rules.sumRange.max=Number(legacy.sumMax);
+   if(Array.isArray(legacy.odd))migrated.rules.oddPatterns.excluded=legacy.odd.slice();
+   if(Array.isArray(legacy.big))migrated.rules.bigPatterns.excluded=legacy.big.slice();
+  }
+  const transition=localStorage.getItem('gszw-s789-transition6-enabled-v1');
+  if(transition!==null)migrated.rules.transition6.enabled=transition==='1';
+  return migrated;
+ }catch(_){return Engine.createDefaultConfig()}
+}
+function loadSets(){
+ try{
+  let v=JSON.parse(localStorage.getItem(SETS_KEY)||'null');
+  if(!Array.isArray(v)||!v.length)v=JSON.parse(localStorage.getItem('gszw-strategy789-custom-sets-v1')||'null');
+  if(Array.isArray(v)&&v.length)return v.map((set,index)=>({id:String(set.id||index+1),name:String(set.name||'第'+(index+1)+'套'),digits:Array.isArray(set.digits)&&set.digits.length===4?set.digits.map(value=>String(value||'').replace(/[^0-9]/g,'').split('').filter((c,j,a)=>a.indexOf(c)===j).join('')):['','','','']}));
+ }catch(_){}
+ return [{id:'1',name:'第1套',digits:['','','','']}];
+}
 function save(){try{localStorage.setItem(CONFIG_KEY,JSON.stringify(config));localStorage.setItem(SETS_KEY,JSON.stringify(sets))}catch(e){setStatus('本机存储失败：'+e.message,true)}}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function splitList(value){return String(value||'').split(/[，,\s]+/).map(x=>x.trim()).filter(Boolean)}
