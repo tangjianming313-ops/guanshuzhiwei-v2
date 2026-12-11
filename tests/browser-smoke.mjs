@@ -174,6 +174,7 @@ try {
   });
   await page.locator('[data-page="overview"]').click();
   await page.locator('[data-page="v3lab"]').click();
+  await page.locator('.v3-rule[data-rule="sumRange"] [data-enabled]').uncheck();
   await page.locator('#v3CurrentPairs').fill('05,16');
   await page.locator('#v3SaveCurrentPairs').click();
   if (!(await page.locator('#v3CurrentPairs').isDisabled())) throw new Error('V3本期对数保存后没有锁定');
@@ -196,7 +197,7 @@ try {
   const pendingSnapshot = pendingSnapshotCheck.snapshot;
   if (!pendingSnapshot || pendingSnapshot.asOfIndex !== pendingSnapshotCheck.historyCount ||
       pendingSnapshot.baseFingerprint !== pendingSnapshotCheck.fingerprint ||
-      !pendingSnapshot.configSnapshot || !pendingSnapshot.configSnapshot.rules) {
+      !pendingSnapshot.configSnapshot || !pendingSnapshot.configSnapshot.rules || pendingSnapshot.configSnapshot.rules.sumRange.enabled !== false) {
     throw new Error('V3本期对数没有绑定当前历史指纹');
   }
   const extendedHistory = await page.evaluate(() => window.__GS_HISTORY_INDEX.map(row => row.front4).concat('0000'));
