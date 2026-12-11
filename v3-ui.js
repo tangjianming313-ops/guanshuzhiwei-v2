@@ -10,8 +10,11 @@ const RULES=[
  ['sumRange','和值范围','按四位数字之和筛选。'],
  ['oddPatterns','单双组合','按万千百十的单双模式排除，例如1111。'],
  ['bigPatterns','大小组合','大为5–9，小为0–4；按位置模式排除。'],
- ['repeatShapes','对子结构','默认排除三重、四重、双对子。'],
- ['straightRuns','三连顺／倒顺','检查相邻三位递增或递减。'],
+ ['triples','三重','四位中有三个位置为同一数字。'],
+ ['quads','四重','四位数字完全相同。'],
+ ['doublePairs','双对子','四位中形成两组对子。'],
+ ['ascendingRun','三顺','检查相邻三位递增。'],
+ ['descendingRun','三倒顺','检查相邻三位递减。'],
  ['positionalClash','近期同位','与最近指定期数比较，同位置相同位数达到阈值即排除。'],
  ['manualPairs','人工对数','四位中同时出现一组对数的两个数字即排除，不限位置。'],
  ['transition6','六位置低频转移','万千、万百、万十、千百、千十、百十六组位置对分别计算低频后继。']
@@ -52,8 +55,6 @@ function renderRules(){
   if(id==='recentExact')fields='<label>期数<input type="number" min="0" max="10000" data-param="periods" value="'+r.periods+'"></label>';
   if(id==='sumRange')fields='<label>最小和值<input type="number" min="0" max="36" data-param="min" value="'+r.min+'"></label><label>最大和值<input type="number" min="0" max="36" data-param="max" value="'+r.max+'"></label>';
   if(id==='oddPatterns'||id==='bigPatterns')fields='<label class="wide">排除模式<input type="text" data-param="excluded" value="'+escapeHtml((r.excluded||[]).join(','))+'" placeholder="例如 1111,0000"></label>';
-  if(id==='repeatShapes')fields='<label class="wide">结构代码<input type="text" data-param="excluded" value="'+escapeHtml((r.excluded||[]).join(';'))+'" placeholder="例如 3,1;4;2,2"></label>';
-  if(id==='straightRuns')fields='<label class="check"><input type="checkbox" data-param="ascending" '+(r.ascending?'checked':'')+'>递增</label><label class="check"><input type="checkbox" data-param="descending" '+(r.descending?'checked':'')+'>递减</label>';
   if(id==='positionalClash')fields='<label>最近期数<input type="number" min="0" max="10000" data-param="periods" value="'+r.periods+'"></label><label>相同位数<input type="number" min="1" max="4" data-param="matches" value="'+r.matches+'"></label>';
   if(id==='manualPairs')fields='<label class="wide">对数列表<input type="text" data-param="pairs" value="'+escapeHtml((r.pairs||[]).join(','))+'" placeholder="例如 05,16,27"></label>';
   return '<article class="v3-rule" data-rule="'+id+'"><div class="v3-rule-top"><label class="v3-toggle"><input type="checkbox" data-enabled '+(r.enabled?'checked':'')+'><span>'+title+'</span></label><small>'+id+'</small></div><p>'+help+'</p><div class="v3-rule-fields">'+fields+'</div></article>';
