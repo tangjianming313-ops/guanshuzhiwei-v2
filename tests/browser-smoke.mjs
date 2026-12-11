@@ -167,6 +167,11 @@ try {
   await page.locator('#v3SaveCurrentPairs').click();
   if (!(await page.locator('#v3CurrentPairs').isDisabled())) throw new Error('V3本期对数保存后没有锁定');
   if (!(await page.locator('#v3RecordedPairInfo').innerText()).includes('待开奖锁定 1 条')) throw new Error('V3待开奖对数没有被正确标记为锁定存档');
+  if (await page.locator('#v3ExportPairs').isDisabled()) throw new Error('V3待开奖锁定对数不能导出备份');
+  const pendingPairBackupPromise = page.waitForEvent('download');
+  await page.locator('#v3ExportPairs').click();
+  const pendingPairBackup = await pendingPairBackupPromise;
+  if (!pendingPairBackup.suggestedFilename().endsWith('.json')) throw new Error('V3待开奖对数备份导出失败');
   const pendingSnapshot = await page.evaluate(() => JSON.parse(localStorage.getItem('gszw-v3-pair-snapshots-v1') || '[]').at(-1));
   if (!pendingSnapshot || pendingSnapshot.asOfIndex !== window.__GS_HISTORY_INDEX.length ||
       pendingSnapshot.baseFingerprint !== window.GSZWV3Engine.historyFingerprint(window.__GS_HISTORY_INDEX.map(row => row.front4))) {
