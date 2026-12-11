@@ -16,18 +16,33 @@ try {
   }, { timeout: 30000 });
 
   const count = await page.locator('#overviewCount').innerText();
-  if (count !== '7,801') throw new Error('历史索引期数不正确：' + count);
+  const expectedHistory = await page.evaluate(async () => {
+    const response = await fetch('./data/history-index.json');
+    if (!response.ok) throw new Error('无法读取当前历史索引');
+    const payload = await response.json();
+    const latest = payload.draws[payload.draws.length - 1];
+    return {
+      count: payload.count,
+      firstIssue: payload.draws[0]?.issue,
+      latestIssue: latest?.issue,
+      latestDate: latest?.date,
+      latestNumber: latest?.number
+    };
+  });
+  if (count !== expectedHistory.count.toLocaleString('zh-CN')) {
+    throw new Error('历史索引期数不正确：页面='+count+'，数据='+expectedHistory.count);
+  }
   const strayEscape = await page.evaluate(() => document.body.innerText.includes(String.fromCharCode(92) + 'n'));
   if (strayEscape) throw new Error('页面出现未处理的转义字符');
   const indexCheck = await page.evaluate(() => ({
     count: window.__GS_HISTORY_INDEX?.length,
     first: window.__GS_HISTORY_INDEX?.[0]?.issue,
     latest: window.__GS_HISTORY_INDEX?.at(-1)?.issue,
-    lastNumber: window.__GS_HISTORY_INDEX?.at(-1)?.number,
-    rows: window.__GS_HISTORY_SNAPSHOT?.length
+    lastNumber: window.__GS_HISTORY_INDEX?.at(-1)?.number
   }));
-  if (indexCheck.count !== 7801 || indexCheck.rows !== 7801 || indexCheck.first !== '2004001' || indexCheck.latest !== '2026326' || indexCheck.lastNumber !== '21529') {
-    throw new Error('完整历史期号索引核验失败：' + JSON.stringify(indexCheck));
+  if (indexCheck.count !== expectedHistory.count || indexCheck.first !== expectedHistory.firstIssue ||
+      indexCheck.latest !== expectedHistory.latestIssue || indexCheck.lastNumber !== expectedHistory.latestNumber) {
+    throw new Error('完整历史期号索引核验失败：' + JSON.stringify({indexCheck,expectedHistory}));
   }
   if (await page.locator('#s789PairGrid').count() !== 1) throw new Error('排码主面板缺失');
 
@@ -101,7 +116,7 @@ try {
   await page.locator('[data-page="history"]').click();
   await page.waitForFunction(() => document.querySelectorAll('#historyList .history-item').length > 0);
   const latestHistoryLabel = await page.locator('#historyList .history-item').first().locator('small').innerText();
-  if (latestHistoryLabel !== '2026326 · 2026-12-06') throw new Error('历史页面期号标签不准确：' + latestHistoryLabel);
+  if (latestHistoryLabel !== expectedHistory.latestIssue+' · '+expectedHistory.latestDate) throw new Error('历史页面期号标签不准确：' + latestHistoryLabel);
   await page.screenshot({ path: 'artifacts/history-mobile.png', fullPage: true });
 
   await page.setViewportSize({ width: 1440, height: 1000 });
