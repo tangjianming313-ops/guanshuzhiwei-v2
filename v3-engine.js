@@ -197,9 +197,10 @@
       // Strict walk-forward: the current draw and all later draws are never in this training slice.
       const prior = history.slice(0, index);
       const recordedPairs = opts.pairsByIndex && opts.pairsByIndex[index];
-      let periodConfig = rawConfig;
+      const savedConfig = opts.configByIndex && opts.configByIndex[index];
+      let periodConfig = savedConfig ? mergeConfig(savedConfig) : rawConfig;
       if (Array.isArray(recordedPairs) && recordedPairs.length) {
-        periodConfig = mergeConfig(rawConfig);
+        periodConfig = mergeConfig(periodConfig);
         periodConfig.rules.manualPairs = { enabled:true, pairs:recordedPairs.slice() };
         recordedPairPeriods++;
       }
@@ -315,7 +316,8 @@
       if (new Set(canonicalPairs).size !== canonicalPairs.length) { reject('duplicate-pairs'); return; }
       if (pairsByIndex[index]) { reject('duplicate-index'); return; }
       pairsByIndex[index] = pairs.slice();
-      acceptedRecords.push({ index, pairs:pairs.slice(), issue:String(record.issue || ''), createdAt:String(record.createdAt || ''), sourceRecord:clone(record) });
+      const configSnapshot = record.configSnapshot && typeof record.configSnapshot === 'object' ? mergeConfig(record.configSnapshot) : null;
+      acceptedRecords.push({ index, pairs:pairs.slice(), configSnapshot, issue:String(record.issue || ''), createdAt:String(record.createdAt || ''), sourceRecord:clone(record) });
     });
     return {
       pairsByIndex, acceptedRecords, totalCount:records.length,
