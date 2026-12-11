@@ -166,11 +166,110 @@
       kept, excludedByRule, config: context.config
     };
   }
+  function backtest(rawHistory, rawConfig, sets, options) {
+    const history = normalizeHistory(rawHistory || []);
+    if (!history.length) throw new Error('历史数据为空，无法回测');
+    const selectedSets = Array.isArray(sets) ? sets : [];
+    const opts = options || {};
+    const windowSize = Math.max(1, Math.min(history.length, Math.floor(Number(opts.periods) || 200)));
+    const start = Math.max(0, history.length - windowSize);
+    const setCandidateTotals = selectedSets.map(() => 0);
+    const ruleTotals = Object.create(null);
+    let totalRulePool = 0, totalUniqueCovered = 0, totalExcluded = 0;
+    let ruleRetainedPeriods = 0, setHitPeriods = 0, oneSetHitPeriods = 0, multiSetHitPeriods = 0;
+    let totalSetHits = 0, maxSetsHitPerDraw = 0, noHitStreak = 0, maxNoHitStreak = 0;
+    const draws = [];
+
+    for (let index = start; index < history.length; index++) {
+      // Strict walk-forward: the current draw and all later draws are never in this training slice.
+      const prior = history.slice(0, index);
+      const context = buildContext(prior, rawConfig);
+      const actual = history[index];
+      const actualResult = evaluateWithContext(actual, context);
+      const counts = selectedSets.map(() => 0);
+      let rulePoolCount = 0, uniqueCovered = 0, excludedCount = 0;
+      const perRule = Object.create(null);
+
+      for (let n = 0; n < ALL_CODES; n++) {
+        const code = String(n).padStart(4, '0');
+        const result = evaluateWithContext(code, context);
+        if (result.reasons.length) {
+          excludedCount++;
+          result.reasons.forEach(reason => { perRule[reason.rule] = (perRule[reason.rule] || 0) + 1; });
+          continue;
+        }
+        rulePoolCount++;
+        let covered = false;
+        for (let setIndex = 0; setIndex < selectedSets.length; setIndex++) {
+          if (evaluateSet(code, selectedSets[setIndex])) {
+            counts[setIndex]++;
+            covered = true;
+          }
+        }
+        if (covered) uniqueCovered++;
+      }
+
+      const hitSetIndices = actualResult.kept
+        ? selectedSets.map((set, setIndex) => evaluateSet(actual, set) ? setIndex : -1).filter(setIndex => setIndex >= 0)
+        : [];
+      const setsHit = hitSetIndices.length;
+      const hit = setsHit > 0;
+      if (!actualResult.kept) {
+        // Count the actual result against every rule independently, including overlaps.
+        actualResult.reasons.forEach(reason => { ruleTotals[reason.rule] = (ruleTotals[reason.rule] || 0) + 1; });
+      }
+      Object.keys(perRule).forEach(id => { ruleTotals[id] = (ruleTotals[id] || 0) + perRule[id]; });
+      counts.forEach((count, setIndex) => { setCandidateTotals[setIndex] += count; });
+      totalRulePool += rulePoolCount;
+      totalUniqueCovered += uniqueCovered;
+      totalExcluded += excludedCount;
+      if (actualResult.kept) ruleRetainedPeriods++;
+      if (hit) {
+        setHitPeriods++;
+        totalSetHits += setsHit;
+        if (setsHit === 1) oneSetHitPeriods++;
+        if (setsHit > 1) multiSetHitPeriods++;
+        noHitStreak = 0;
+      } else {
+        noHitStreak++;
+        maxNoHitStreak = Math.max(maxNoHitStreak, noHitStreak);
+      }
+      maxSetsHitPerDraw = Math.max(maxSetsHitPerDraw, setsHit);
+      draws.push({
+        index, trainLength:prior.length, trainLast:prior.length ? prior[prior.length-1] : null,
+        actual, ruleRetained:actualResult.kept, hit, setsHit, hitSetIndices,
+        candidateCount:rulePoolCount, coveredCandidateCount:uniqueCovered,
+        candidateCountBySet:counts, excludedCount, excludedByRule:perRule,
+        missReasons:actualResult.reasons,
+        missType:hit ? 'hit' : (actualResult.kept ? 'not-covered-by-sets' : 'rule-excluded')
+      });
+    }
+
+    const periods = draws.length;
+    const stake = Number.isFinite(Number(opts.stake)) && Number(opts.stake) >= 0 ? Number(opts.stake) : 0.1;
+    const prize = Number.isFinite(Number(opts.prize)) && Number(opts.prize) >= 0 ? Number(opts.prize) : 980;
+    const totalCandidates = setCandidateTotals.reduce((sum, value) => sum + value, 0);
+    const investment = totalCandidates * stake;
+    const payout = totalSetHits * prize;
+    return {
+      periods, windowSize, startIndex:start, draws,
+      ruleRetainedPeriods, ruleRetentionRate:periods ? ruleRetainedPeriods/periods : 0,
+      setHitPeriods, setHitRate:periods ? setHitPeriods/periods : 0,
+      noHitPeriods:periods-setHitPeriods, maxNoHitStreak,
+      oneSetHitPeriods, multiSetHitPeriods, totalSetHits, maxSetsHitPerDraw,
+      averageRulePool:periods ? totalRulePool/periods : 0,
+      averageUniqueCovered:periods ? totalUniqueCovered/periods : 0,
+      averageExcluded:periods ? totalExcluded/periods : 0,
+      candidateTotalsBySet:setCandidateTotals,
+      excludedByRule:ruleTotals,
+      stake, prize, investment, payout, netProfit:payout-investment
+    };
+  }
   function analyzeActual(code, history, config) { return evaluateCode(code, history, config); }
 
   return {
     version:3, positions:POSITIONS.map(item => item.slice()), allCodes:ALL_CODES,
     createDefaultConfig, mergeConfig, normalizeCode, normalizeHistory,
-    repeatShape, transitionBans, evaluateCode, evaluateSet, generate, analyzeActual
+    repeatShape, transitionBans, evaluateCode, evaluateSet, generate, backtest, analyzeActual
   };
 });
