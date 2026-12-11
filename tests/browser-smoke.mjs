@@ -193,6 +193,12 @@ try {
   await migrationPage.locator('[data-page="overview"]').click();
   await migrationPage.locator('[data-page="v3lab"]').click();
   if (!(await migrationPage.locator('#v3BackUseRecordedPairs').isChecked())) throw new Error('V2逐期对数存档没有被V3读取');
+  if (!(await migrationPage.locator('#v3RecordedPairInfo').innerText()).includes('通过核验 1 条')) throw new Error('V3开奖前对数存档核验统计不正确');
+  if (await migrationPage.locator('#v3ExportPairs').isDisabled()) throw new Error('V3已核验对数存档导出未启用');
+  const pairArchiveDownload = migrationPage.waitForEvent('download');
+  await migrationPage.locator('#v3ExportPairs').click();
+  const pairArchive = await pairArchiveDownload;
+  if (!pairArchive.suggestedFilename().endsWith('.json')) throw new Error('V3已核验对数存档导出失败');
   await migrationPage.locator('#v3BackPeriods').selectOption('10');
   await migrationPage.locator('#v3RunBacktest').click();
   await migrationPage.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 60000 });
