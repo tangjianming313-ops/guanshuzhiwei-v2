@@ -135,6 +135,26 @@ try {
   await page.waitForFunction(() => document.querySelector('#v3BackStatus')?.textContent?.startsWith('逐期回测完成'), { timeout: 60000 });
   if (await page.locator('#v3BackTable tbody tr').count() < 1) throw new Error('V3逐期回测没有生成明细');
   if (await page.locator('#v3BackExport').isDisabled()) throw new Error('V3回测JSON导出未启用');
+  const migrationPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  migrationPage.on('pageerror', error => errors.push('migration pageerror: ' + error.message));
+  await migrationPage.addInitScript(() => {
+    localStorage.setItem('gszw-s789-variable-filters-v2', JSON.stringify({
+      recentN: 200, sumMin: 9, sumMax: 30, odd: ['1111'], big: ['1001']
+    }));
+    localStorage.setItem('gszw-s789-transition6-enabled-v1', '0');
+    localStorage.setItem('gszw-strategy789-custom-sets-v1', JSON.stringify(
+      Array.from({length:10}, (_,i) => ({digits:i===0?['012','34','56','78']:['','','','']}))
+    ));
+  });
+  await migrationPage.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle', timeout: 30000 });
+  await migrationPage.waitForFunction(() => document.querySelector('#overviewCount')?.textContent?.trim() !== '读取中');
+  await migrationPage.locator('[data-page="v3lab"]').click();
+  await migrationPage.waitForFunction(() => document.querySelector('#v3HistoryInfo')?.textContent?.includes('已载入'));
+  if (await migrationPage.locator('#v3Sets .v3-set').count() !== 10) throw new Error('V2旧10套配置迁移失败');
+  if (await migrationPage.locator('.v3-rule[data-rule="recentExact"] [data-param="periods"]').inputValue() !== '200') throw new Error('V2最近排除期数迁移失败');
+  if (await migrationPage.locator('.v3-rule[data-rule="sumRange"] [data-param="min"]').inputValue() !== '9') throw new Error('V2和值下限迁移失败');
+  if (await migrationPage.locator('.v3-rule[data-rule="transition6"] [data-enabled]').isChecked()) throw new Error('V2六位置转移开关迁移失败');
+  await migrationPage.close();
   if (errors.length) throw new Error('浏览器运行时错误：\n' + errors.join('\n'));
   console.log('Browser smoke test passed. Loaded history rows: ' + count);
 } finally {
