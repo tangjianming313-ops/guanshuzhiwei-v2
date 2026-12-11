@@ -162,6 +162,7 @@ try {
     throw new Error('V3回测成本、候选注数或返奖指标缺失');
   }
   if (await page.locator('#v3BackExport').isDisabled()) throw new Error('V3回测JSON导出未启用');
+  await page.evaluate(() => localStorage.removeItem('gszw-strategy789-picks-v1'));
   await page.locator('#v3CurrentPairs').fill('05,16');
   await page.locator('#v3SaveCurrentPairs').click();
   if (!(await page.locator('#v3CurrentPairs').isDisabled())) throw new Error('V3本期对数保存后没有锁定');
