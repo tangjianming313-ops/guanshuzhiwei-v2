@@ -14,7 +14,7 @@ function probability(key,kind){
  return key.split('|').reduce((p,t)=>p*(t==='单双'||t==='双大'?0: t==='单大'||t==='双小'?0:1),1);
 }
 function jointProbability(key){
- return key.split('|').reduce((p,t)=>p*(t==='单大'||t==='双小'?0.2:0.3),1);
+ return key.split('|').reduce((p,t)=>p*(t==='双小'||t==='单大'?0.3:0.2),1);
 }
 function patternStats(rows,kind){
  const fn=kind==='odd'?keyOdd:kind==='big'?keyBig:keyJoint;
@@ -23,7 +23,7 @@ function patternStats(rows,kind){
   const k=fn(code);counts.set(k,(counts.get(k)||0)+1);lastSeen.set(k,i);
   if(i){const prev=fn(rows[i-1]);const pair=prev+'>'+k;transitions.set(pair,(transitions.get(pair)||0)+1)}
  });
- const keys=kind==='joint'?Array.from({length:256},(_,n)=>Array.from({length:4},(_,i)=>{const t=(n>>(6-i*2))&3;return ['单双','单小','双大','双小'][t]}).join('|')):Array.from({length:16},(_,n)=>n.toString(2).padStart(4,'0'));
+ const keys=kind==='joint'?Array.from({length:256},(_,n)=>Array.from({length:4},(_,i)=>{const t=(n>>(6-i*2))&3;return ['双小','双大','单小','单大'][t]}).join('|')):Array.from({length:16},(_,n)=>n.toString(2).padStart(4,'0'));
  return keys.map(k=>{
   const count=counts.get(k)||0,prob=kind==='joint'?jointProbability(k):1/16;
   return {key:k,count,rate:rows.length?count/rows.length:0,expected:rows.length*prob,omission:rows.length-1-(lastSeen.has(k)?lastSeen.get(k):-1),prob,transition:0};
@@ -31,7 +31,7 @@ function patternStats(rows,kind){
 }
 function scorePatterns(rows,kind,windowSize){
  const sample=rows.slice(-windowSize),stats=patternStats(sample,kind);
- const prior=kind==='joint'?1/256:1/16;
+
  const latest=sample.length? (kind==='odd'?keyOdd(sample[sample.length-1]):kind==='big'?keyBig(sample[sample.length-1]):keyJoint(sample[sample.length-1])):null;
  const trans=new Map();
  for(let i=1;i<sample.length;i++){
@@ -43,8 +43,8 @@ function scorePatterns(rows,kind,windowSize){
   const n=trans.get(latest+'>'+s.key)||0;
   s.transitionCount=n;
   s.transitionRate=(n+0.5)/(Array.from(trans.entries()).filter(([k])=>k.startsWith(latest+'>')).reduce((a,[,v])=>a+v,0)+stats.length*0.5);
-  s.smoothedRate=(s.count+prior*8)/(sample.length+8);
-  s.score=s.smoothedRate/(prior||1);
+  s.smoothedRate=(s.count+s.prob*8)/(sample.length+8);
+  s.score=s.smoothedRate/s.prob;
  });
  return stats.sort((a,b)=>b.score-a.score||b.transitionRate-a.transitionRate||a.key.localeCompare(b.key));
 }
@@ -75,7 +75,7 @@ function update(){
  $('obStatus').textContent='统计完成：使用最近 '+rows.length+' 期；数据顺序为最旧至最新。推荐排序只表示历史样本中的描述性排名，不是中奖概率。';
 }
 function backtest(kind,periods){
- const start=Math.max(1,history.length-periods),hits=0;let hit=0,eligible=0;
+ const start=Math.max(1,history.length-periods);let hit=0,eligible=0;
  for(let i=start;i<history.length;i++){
   const prior=history.slice(0,i),actual=history[i],ranked=scorePatterns(prior,kind,Math.min(200,prior.length)).slice(0,3);
   const actualKey=kind==='odd'?keyOdd(actual):kind==='big'?keyBig(actual):keyJoint(actual);
