@@ -135,6 +135,21 @@ try {
   await page.locator('[data-page="v3lab"]').click();
   await page.waitForFunction(() => document.querySelector('#v3Remaining')?.textContent?.trim() !== '—', { timeout: 30000 });
   if (await page.locator('#v3RuleList .v3-rule').count() !== 12) throw new Error('V3规则面板数量不正确');
+  await page.locator('[data-page="oddBigLab"]').click();
+  await page.waitForFunction(() => document.querySelector('#obCount')?.textContent?.trim() !== '—');
+  if (await page.locator('#obOddPicks .ob-pick').count() !== 3 ||
+      await page.locator('#obBigPicks .ob-pick').count() !== 3 ||
+      await page.locator('#obJointPicks .ob-pick').count() !== 3) {
+    throw new Error('单双大小结构推荐没有生成三组结果');
+  }
+  if (await page.locator('#obOddTable tbody tr').count() !== 16 ||
+      await page.locator('#obBigTable tbody tr').count() !== 16 ||
+      await page.locator('#obJointTable tbody tr').count() !== 16) {
+    throw new Error('单双、大小或交叉组合统计表结构异常');
+  }
+  await page.locator('#obRunBacktest').click();
+  await page.waitForFunction(() => document.querySelectorAll('#obBackResults .ob-result').length === 3);
+  await page.locator('[data-page="v3lab"]').click();
   if (await page.locator('#v3Sets .v3-set').count() < 1) throw new Error('V3动态方案面板缺失');
   await page.locator('#v3InspectCode').fill('9701');
   await page.locator('#v3Inspect').click();
