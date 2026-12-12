@@ -8,8 +8,6 @@ on:
   schedule:
     # China time 21:00–03:00: poll frequently around the daily 21:25 draw.
     - cron: "*/15 13-18 * * *"
-    - cron: "0,30 19-23 * * *"
-    - cron: "0,30 0-2 * * *"
   workflow_dispatch:
 permissions:
   contents: write
