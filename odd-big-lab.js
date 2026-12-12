@@ -9,10 +9,6 @@ const keyBig=code=>code.split('').map(d=>Number(d)>=5?'1':'0').join('');
 const keyJoint=code=>code.split('').map(d=>(Number(d)%2?'单':'双')+(Number(d)>=5?'大':'小')).join('|');
 const label=(key,kind)=>key.split('').map((v,i)=>kind==='odd'?oddName[Number(v)]:bigName[Number(v)]).join('');
 const jointLabel=key=>key.split('|').join(' · ');
-function probability(key,kind){
- if(kind==='odd'||kind==='big')return 1/16;
- return key.split('|').reduce((p,t)=>p*(t==='单双'||t==='双大'?0: t==='单大'||t==='双小'?0:1),1);
-}
 function jointProbability(key){
  return key.split('|').reduce((p,t)=>p*(t==='双小'||t==='单大'?0.3:0.2),1);
 }
@@ -75,13 +71,13 @@ function update(){
  $('obStatus').textContent='统计完成：使用最近 '+rows.length+' 期；数据顺序为最旧至最新。推荐排序只表示历史样本中的描述性排名，不是中奖概率。';
 }
 function backtest(kind,periods){
- const start=Math.max(1,history.length-periods);let hit=0,eligible=0;
+ const start=Math.max(1,history.length-periods);let hit=0,eligible=0,expectedTotal=0;
  for(let i=start;i<history.length;i++){
   const prior=history.slice(0,i),actual=history[i],ranked=scorePatterns(prior,kind,Math.min(200,prior.length)).slice(0,3);
   const actualKey=kind==='odd'?keyOdd(actual):kind==='big'?keyBig(actual):keyJoint(actual);
-  eligible++;if(ranked.some(x=>x.key===actualKey))hit++;
+  eligible++;expectedTotal+=ranked.reduce((sum,item)=>sum+item.prob,0);if(ranked.some(x=>x.key===actualKey))hit++;
  }
- const expected=kind==='joint'?3/256:3/16;
+ const expected=eligible?expectedTotal/eligible:0;
  return {hit,eligible,rate:eligible?hit/eligible:0,expected};
 }
 function runBacktest(){
