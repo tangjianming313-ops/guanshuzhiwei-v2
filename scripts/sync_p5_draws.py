@@ -136,9 +136,9 @@ def fetch_public_recent():
         period = str(item.get("code", "")).strip()
         draw_date = str(item.get("day", "")).strip()
         digits = [item.get(key) for key in ("one", "two", "three", "four", "five")]
-        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", draw_date):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", draw_date):
             raise RuntimeError("备用公开接口返回无效开奖日期")
-        if not re.fullmatch(r"\\d{5}", period):
+        if not re.fullmatch(r"\d{5}", period):
             raise RuntimeError(f"备用公开接口返回无效期号：{period}")
         if any(value is None or not str(value).isdigit() for value in digits):
             raise RuntimeError(f"备用公开接口返回不完整开奖号码：{item}")
