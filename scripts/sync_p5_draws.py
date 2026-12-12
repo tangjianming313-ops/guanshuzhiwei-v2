@@ -5,6 +5,8 @@ The upstream mirror publishes the complete five-digit draw history as CSV.
 This script verifies the feed against the V2 baseline before appending anything.
 """
 import csv
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import io
 import json
 import re
@@ -23,9 +25,24 @@ HEADERS = {
 }
 
 def fetch_source():
-    req = urllib.request.Request(SOURCE_URL, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=30) as response:
-        raw = response.read().decode("utf-8-sig")
+    # Bypass short-lived raw-content caches and retry transient failures.
+    last_error = None
+    raw = None
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request(
+                SOURCE_URL + f"?_sync={int(time.time())}",
+                headers={**HEADERS, "Cache-Control": "no-cache"},
+            )
+            with urllib.request.urlopen(req, timeout=30) as response:
+                raw = response.read().decode("utf-8-sig")
+            break
+        except Exception as exc:
+            last_error = exc
+            if attempt < 3:
+                time.sleep(20 * (attempt + 1))
+    if raw is None:
+        raise RuntimeError(f"开奖数据源连续请求失败：{last_error}")
     reader = csv.DictReader(io.StringIO(raw))
     required = {"period", "date", "winningNumber"}
     if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
@@ -51,6 +68,75 @@ def fetch_source():
         raise RuntimeError("来源期号不是严格升序，拒绝更新")
     return rows
 
+
+def fetch_official_recent():
+    """Fetch recent P5 draws from the China Sports Lottery public API."""
+    url = (
+        "https://webapi.sporttery.cn/gateway/lottery/getHistoryPageListV1.qry"
+        "?gameNo=37&provinceId=0&pageSize=100&isVerify=1&pageNo=1"
+    )
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        ),
+        "Accept": "application/json",
+        "Referer": "https://m.lottery.gov.cn/",
+        "Cache-Control": "no-cache",
+    }
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=25) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    items = payload.get("value", {}).get("list", [])
+    if not items:
+        raise RuntimeError("体彩官方接口未返回排列五历史记录")
+    rows = []
+    for item in items:
+        period = str(item.get("lotteryDrawNum", "")).strip()
+        draw_time = str(item.get("lotteryDrawTime", "")).strip()
+        draw_date = draw_time[:10]
+        number = "".join(str(item.get("lotteryDrawResult", "")).split())
+        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", draw_date):
+            raise RuntimeError("体彩官方接口返回无效开奖日期")
+        if re.fullmatch(r"\\d{7}", period):
+            issue = period
+        elif re.fullmatch(r"\\d{5}", period):
+            issue = f"{draw_date[:4]}{int(period[-3:]):03d}"
+        else:
+            raise RuntimeError(f"体彩官方接口返回无效期号：{period}")
+        if not re.fullmatch(r"\\d{5}", number):
+            raise RuntimeError(f"体彩官方接口返回无效开奖号码：{number}")
+        rows.append({"issue": issue, "date": draw_date, "number": number})
+    rows.sort(key=lambda row: row["issue"])
+    if len({row["issue"] for row in rows}) != len(rows):
+        raise RuntimeError("体彩官方接口存在重复期号")
+    return rows
+
+def merge_official_recent(source):
+    """Use official recent records to extend a lagging mirror, checking overlap."""
+    try:
+        official = fetch_official_recent()
+    except Exception as exc:
+        print(f"体彩官方接口暂不可用，继续校验公开镜像：{exc}")
+        return source
+    by_issue = {row["issue"]: row for row in source}
+    for row in official:
+        existing = by_issue.get(row["issue"])
+        if existing and existing != row:
+            raise RuntimeError(
+                f"官方接口与公开镜像逐期数据不一致：{row['issue']} "
+                f"{existing} != {row}"
+            )
+        by_issue[row["issue"]] = row
+    merged = sorted(by_issue.values(), key=lambda row: row["issue"])
+    if merged[-1]["issue"] > source[-1]["issue"]:
+        print(
+            f"官方体彩接口补齐镜像滞后数据：{source[-1]['issue']} "
+            f"-> {merged[-1]['issue']}"
+        )
+    return merged
+
+
 def main():
     base = [x.strip() for x in BASE_FILE.read_text(encoding="utf-8").splitlines()
             if re.fullmatch(r"\d{4}", x.strip())]
@@ -59,7 +145,7 @@ def main():
 
     old_index = json.loads(INDEX_FILE.read_text(encoding="utf-8")) if INDEX_FILE.exists() else {}
     old_auto = json.loads(AUTO_FILE.read_text(encoding="utf-8")) if AUTO_FILE.exists() else {}
-    source = fetch_source()
+    source = merge_official_recent(fetch_source())
     source_front4 = [r["number"][:4] for r in source]
     if len(source) < len(base):
         raise RuntimeError("官方来源记录少于网站基础历史，拒绝同步")
@@ -88,6 +174,19 @@ def main():
     # that verified prefix is the issue-labelled incremental tail.
     incremental = source[len(base):]
     latest = source[-1]
+    # Do not report a green sync while the upstream feed is still on yesterday's draw.
+    # P5 draws are normally published around 21:25 China time; allow a short delay.
+    china_now = datetime.now(ZoneInfo("Asia/Shanghai"))
+    expected_date = None
+    if china_now.hour >= 22 and (china_now.hour > 22 or china_now.minute >= 15):
+        expected_date = china_now.date()
+    elif china_now.hour < 2:
+        expected_date = china_now.date() - timedelta(days=1)
+    if expected_date and latest["date"] < expected_date.isoformat():
+        raise RuntimeError(
+            f"上游开奖数据尚未更新：最新为 {latest['issue']} / {latest['date']}，"
+            f"当前应至少包含 {expected_date.isoformat()} 的开奖；保留旧数据并标记同步失败"
+        )
     auto_same = (
         old_auto.get("draws") == incremental
         and old_auto.get("latestIssue") == latest["issue"]
