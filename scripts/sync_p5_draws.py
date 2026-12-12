@@ -68,6 +68,75 @@ def fetch_source():
         raise RuntimeError("来源期号不是严格升序，拒绝更新")
     return rows
 
+
+def fetch_official_recent():
+    """Fetch recent P5 draws from the China Sports Lottery public API."""
+    url = (
+        "https://webapi.sporttery.cn/gateway/lottery/getHistoryPageListV1.qry"
+        "?gameNo=37&provinceId=0&pageSize=100&isVerify=1&pageNo=1"
+    )
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        ),
+        "Accept": "application/json",
+        "Referer": "https://m.lottery.gov.cn/",
+        "Cache-Control": "no-cache",
+    }
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=25) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    items = payload.get("value", {}).get("list", [])
+    if not items:
+        raise RuntimeError("体彩官方接口未返回排列五历史记录")
+    rows = []
+    for item in items:
+        period = str(item.get("lotteryDrawNum", "")).strip()
+        draw_time = str(item.get("lotteryDrawTime", "")).strip()
+        draw_date = draw_time[:10]
+        number = "".join(str(item.get("lotteryDrawResult", "")).split())
+        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", draw_date):
+            raise RuntimeError("体彩官方接口返回无效开奖日期")
+        if re.fullmatch(r"\\d{7}", period):
+            issue = period
+        elif re.fullmatch(r"\\d{5}", period):
+            issue = f"{draw_date[:4]}{int(period[-3:]):03d}"
+        else:
+            raise RuntimeError(f"体彩官方接口返回无效期号：{period}")
+        if not re.fullmatch(r"\\d{5}", number):
+            raise RuntimeError(f"体彩官方接口返回无效开奖号码：{number}")
+        rows.append({"issue": issue, "date": draw_date, "number": number})
+    rows.sort(key=lambda row: row["issue"])
+    if len({row["issue"] for row in rows}) != len(rows):
+        raise RuntimeError("体彩官方接口存在重复期号")
+    return rows
+
+def merge_official_recent(source):
+    """Use official recent records to extend a lagging mirror, checking overlap."""
+    try:
+        official = fetch_official_recent()
+    except Exception as exc:
+        print(f"体彩官方接口暂不可用，继续校验公开镜像：{exc}")
+        return source
+    by_issue = {row["issue"]: row for row in source}
+    for row in official:
+        existing = by_issue.get(row["issue"])
+        if existing and existing != row:
+            raise RuntimeError(
+                f"官方接口与公开镜像逐期数据不一致：{row['issue']} "
+                f"{existing} != {row}"
+            )
+        by_issue[row["issue"]] = row
+    merged = sorted(by_issue.values(), key=lambda row: row["issue"])
+    if merged[-1]["issue"] > source[-1]["issue"]:
+        print(
+            f"官方体彩接口补齐镜像滞后数据：{source[-1]['issue']} "
+            f"-> {merged[-1]['issue']}"
+        )
+    return merged
+
+
 def main():
     base = [x.strip() for x in BASE_FILE.read_text(encoding="utf-8").splitlines()
             if re.fullmatch(r"\d{4}", x.strip())]
@@ -76,7 +145,7 @@ def main():
 
     old_index = json.loads(INDEX_FILE.read_text(encoding="utf-8")) if INDEX_FILE.exists() else {}
     old_auto = json.loads(AUTO_FILE.read_text(encoding="utf-8")) if AUTO_FILE.exists() else {}
-    source = fetch_source()
+    source = merge_official_recent(fetch_source())
     source_front4 = [r["number"][:4] for r in source]
     if len(source) < len(base):
         raise RuntimeError("官方来源记录少于网站基础历史，拒绝同步")
