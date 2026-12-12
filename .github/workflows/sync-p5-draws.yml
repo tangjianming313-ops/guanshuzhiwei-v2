@@ -6,7 +6,8 @@ on:
       - "scripts/sync_p5_draws.py"
       - ".github/workflows/sync-p5-draws.yml"
   schedule:
-    - cron: "0,30 13-16 * * *"
+    # China time 21:00–03:00: poll frequently around the daily 21:25 draw.
+    - cron: "*/15 13-18 * * *"
   workflow_dispatch:
 permissions:
   contents: write
