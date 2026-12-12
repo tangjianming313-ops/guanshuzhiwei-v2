@@ -5,6 +5,8 @@ The upstream mirror publishes the complete five-digit draw history as CSV.
 This script verifies the feed against the V2 baseline before appending anything.
 """
 import csv
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import io
 import json
 import re
@@ -23,9 +25,24 @@ HEADERS = {
 }
 
 def fetch_source():
-    req = urllib.request.Request(SOURCE_URL, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=30) as response:
-        raw = response.read().decode("utf-8-sig")
+    # Bypass short-lived raw-content caches and retry transient failures.
+    last_error = None
+    raw = None
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request(
+                SOURCE_URL + f"?_sync={int(time.time())}",
+                headers={**HEADERS, "Cache-Control": "no-cache"},
+            )
+            with urllib.request.urlopen(req, timeout=30) as response:
+                raw = response.read().decode("utf-8-sig")
+            break
+        except Exception as exc:
+            last_error = exc
+            if attempt < 3:
+                time.sleep(20 * (attempt + 1))
+    if raw is None:
+        raise RuntimeError(f"开奖数据源连续请求失败：{last_error}")
     reader = csv.DictReader(io.StringIO(raw))
     required = {"period", "date", "winningNumber"}
     if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
@@ -88,6 +105,19 @@ def main():
     # that verified prefix is the issue-labelled incremental tail.
     incremental = source[len(base):]
     latest = source[-1]
+    # Do not report a green sync while the upstream feed is still on yesterday's draw.
+    # P5 draws are normally published around 21:25 China time; allow a short delay.
+    china_now = datetime.now(ZoneInfo("Asia/Shanghai"))
+    expected_date = None
+    if china_now.hour >= 22 and (china_now.hour > 22 or china_now.minute >= 15):
+        expected_date = china_now.date()
+    elif china_now.hour < 2:
+        expected_date = china_now.date() - timedelta(days=1)
+    if expected_date and latest["date"] < expected_date.isoformat():
+        raise RuntimeError(
+            f"上游开奖数据尚未更新：最新为 {latest['issue']} / {latest['date']}，"
+            f"当前应至少包含 {expected_date.isoformat()} 的开奖；保留旧数据并标记同步失败"
+        )
     auto_same = (
         old_auto.get("draws") == incremental
         and old_auto.get("latestIssue") == latest["issue"]
