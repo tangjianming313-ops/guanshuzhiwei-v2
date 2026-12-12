@@ -27,6 +27,7 @@ jobs:
           node --check transition6.js
           node --check v3-engine.js
           node --check v3-ui.js
+          node --check odd-big-lab.js
           node --check v3-backtest-worker.js
           node --test tests/v3-engine.test.cjs
       - name: Check Python sync and history test syntax
