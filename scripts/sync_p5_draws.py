@@ -112,26 +112,70 @@ def fetch_official_recent():
         raise RuntimeError("体彩官方接口存在重复期号")
     return rows
 
+def fetch_public_recent():
+    """Fetch recent P5 draws from a secondary public JSON feed."""
+    url = (
+        "https://api.huiniao.top/interface/home/lotteryHistory"
+        "?type=plw&page=1&limit=100"
+    )
+    req = urllib.request.Request(url, headers={
+        "User-Agent": HEADERS["User-Agent"],
+        "Accept": "application/json",
+        "Cache-Control": "no-cache",
+    })
+    with urllib.request.urlopen(req, timeout=25) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if payload.get("code") != 1:
+        raise RuntimeError(f"备用公开接口返回异常：{payload.get('info')}")
+    data = payload.get("data", {})
+    items = data.get("data", {}).get("list", [])
+    if not items:
+        raise RuntimeError("备用公开接口没有返回排列五记录")
+    rows = []
+    for item in items:
+        period = str(item.get("code", "")).strip()
+        draw_date = str(item.get("day", "")).strip()
+        digits = [item.get(key) for key in ("one", "two", "three", "four", "five")]
+        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", draw_date):
+            raise RuntimeError("备用公开接口返回无效开奖日期")
+        if not re.fullmatch(r"\\d{5}", period):
+            raise RuntimeError(f"备用公开接口返回无效期号：{period}")
+        if any(value is None or not str(value).isdigit() for value in digits):
+            raise RuntimeError(f"备用公开接口返回不完整开奖号码：{item}")
+        number = "".join(str(value) for value in digits)
+        issue = f"{draw_date[:4]}{int(period[-3:]):03d}"
+        rows.append({"issue": issue, "date": draw_date, "number": number})
+    if len({row["issue"] for row in rows}) != len(rows):
+        raise RuntimeError("备用公开接口存在重复期号")
+    return sorted(rows, key=lambda row: row["issue"])
+
+
 def merge_official_recent(source):
-    """Use official recent records to extend a lagging mirror, checking overlap."""
+    """Prefer the official API; use a public secondary feed only as fallback."""
     try:
-        official = fetch_official_recent()
-    except Exception as exc:
-        print(f"体彩官方接口暂不可用，继续校验公开镜像：{exc}")
-        return source
+        recent = fetch_official_recent()
+        source_name = "官方体彩接口"
+    except Exception as official_error:
+        print(f"体彩官方接口暂不可用：{official_error}")
+        try:
+            recent = fetch_public_recent()
+            source_name = "备用公开接口"
+        except Exception as fallback_error:
+            print(f"备用公开接口也不可用：{fallback_error}")
+            return source
     by_issue = {row["issue"]: row for row in source}
-    for row in official:
+    for row in recent:
         existing = by_issue.get(row["issue"])
         if existing and existing != row:
             raise RuntimeError(
-                f"官方接口与公开镜像逐期数据不一致：{row['issue']} "
+                f"{source_name}与主镜像逐期数据不一致：{row['issue']} "
                 f"{existing} != {row}"
             )
         by_issue[row["issue"]] = row
     merged = sorted(by_issue.values(), key=lambda row: row["issue"])
     if merged[-1]["issue"] > source[-1]["issue"]:
         print(
-            f"官方体彩接口补齐镜像滞后数据：{source[-1]['issue']} "
+            f"{source_name}补齐镜像滞后数据：{source[-1]['issue']} "
             f"-> {merged[-1]['issue']}"
         )
     return merged
