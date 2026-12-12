@@ -96,15 +96,15 @@ def fetch_official_recent():
         draw_time = str(item.get("lotteryDrawTime", "")).strip()
         draw_date = draw_time[:10]
         number = "".join(str(item.get("lotteryDrawResult", "")).split())
-        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", draw_date):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", draw_date):
             raise RuntimeError("体彩官方接口返回无效开奖日期")
-        if re.fullmatch(r"\\d{7}", period):
+        if re.fullmatch(r"\d{7}", period):
             issue = period
-        elif re.fullmatch(r"\\d{5}", period):
+        elif re.fullmatch(r"\d{5}", period):
             issue = f"{draw_date[:4]}{int(period[-3:]):03d}"
         else:
             raise RuntimeError(f"体彩官方接口返回无效期号：{period}")
-        if not re.fullmatch(r"\\d{5}", number):
+        if not re.fullmatch(r"\d{5}", number):
             raise RuntimeError(f"体彩官方接口返回无效开奖号码：{number}")
         rows.append({"issue": issue, "date": draw_date, "number": number})
     rows.sort(key=lambda row: row["issue"])
