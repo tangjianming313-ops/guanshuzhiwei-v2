@@ -147,6 +147,24 @@ try {
       await page.locator('#obJointTable tbody tr').count() !== 16) {
     throw new Error('单双、大小或交叉组合统计表结构异常');
   }
+  if (await page.locator('#obExcludedPatterns .ob-excluded-pattern').count() !== 30 ||
+      await page.locator('#obExcludedCount').innerText() !== '30' ||
+      await page.locator('#obRemainingCount').innerText() !== '226') {
+    throw new Error('每期30组排除模式数量或剩余数量异常');
+  }
+  const exclusionAudit = await page.evaluate(() => {
+    const rows = window.__GS_HISTORY_INDEX.map(row => row.front4);
+    const picks = window.GSZWPatternExclusion.rank(rows.slice(0, -1), 200);
+    return { count: picks.length, unique: new Set(picks.map(x => x.key)).size,
+      valid: picks.every(x => x.key.split('|').length === 4) };
+  });
+  if (exclusionAudit.count !== 30 || exclusionAudit.unique !== 30 || !exclusionAudit.valid) {
+    throw new Error('30组模式筛选结果不是30个唯一四位模式：' + JSON.stringify(exclusionAudit));
+  }
+  await page.locator('#obRunExcludeBacktest').click();
+  if (!(await page.locator('#obExcludeHits').innerText()).includes('/')) {
+    throw new Error('30组严格逐期回测没有生成命中结果');
+  }
   await page.locator('#obRunBacktest').click();
   await page.waitForFunction(() => document.querySelectorAll('#obBackResults .ob-result').length === 3);
   await page.locator('[data-page="v3lab"]').click();
