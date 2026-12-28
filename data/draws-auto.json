@@ -2,10 +2,10 @@
   "source": "17500.cn 排列五历史数据镜像（GitHub 自动同步）",
   "sourceUrl": "https://raw.githubusercontent.com/BrookeMa/pl5-data/main/pl5_5digit.csv",
   "game": "排列五",
-  "updatedAt": "2026-12-27T18:24:33Z",
-  "latestIssue": "2026347",
-  "latestDate": "2026-12-27",
-  "latestNumber": "75515",
+  "updatedAt": "2026-12-28T23:17:05Z",
+  "latestIssue": "2026348",
+  "latestDate": "2026-12-28",
+  "latestNumber": "59808",
   "baseAnchor": [
     "7714",
     "0366",
@@ -140,6 +140,11 @@
       "issue": "2026347",
       "date": "2026-12-27",
       "number": "75515"
+    },
+    {
+      "issue": "2026348",
+      "date": "2026-12-28",
+      "number": "59808"
     }
   ]
 }
